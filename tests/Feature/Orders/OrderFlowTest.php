@@ -322,32 +322,32 @@ test('the payments list filters by status, part, method, date and searches order
     $bToken = $b->tokenPayment->fresh();
     $this->actingAs($this->admin);
 
-    Livewire::test(ListPayments::class)
+    Livewire::test(ListPayments::class)->set('activeTab', 'all')
         ->assertCanSeeTableRecords([$aToken, $bToken, $a->finalPayment, $b->finalPayment])
         ->filterTable('status', [PaymentStatus::Submitted->value])
         ->assertCanSeeTableRecords([$aToken])
         ->assertCanNotSeeTableRecords([$bToken, $a->finalPayment]);
 
-    Livewire::test(ListPayments::class)
+    Livewire::test(ListPayments::class)->set('activeTab', 'all')
         ->filterTable('kind', PaymentKind::Final->value)
         ->assertCanSeeTableRecords([$a->finalPayment, $b->finalPayment])
         ->assertCanNotSeeTableRecords([$aToken, $bToken]);
 
-    Livewire::test(ListPayments::class)
+    Livewire::test(ListPayments::class)->set('activeTab', 'all')
         ->filterTable('method', ['cash'])
         ->assertCanSeeTableRecords([$bToken])
         ->assertCanNotSeeTableRecords([$aToken]);
 
-    Livewire::test(ListPayments::class)
+    Livewire::test(ListPayments::class)->set('activeTab', 'all')
         ->filterTable('paid_on', ['from' => today()->subDays(6)->toDateString(), 'until' => today()->subDays(4)->toDateString()])
         ->assertCanSeeTableRecords([$aToken])
         ->assertCanNotSeeTableRecords([$bToken]);
 
-    Livewire::test(ListPayments::class)->searchTable($b->number)
+    Livewire::test(ListPayments::class)->set('activeTab', 'all')->searchTable($b->number)
         ->assertCanSeeTableRecords([$bToken, $b->finalPayment])
         ->assertCanNotSeeTableRecords([$aToken]);
-    Livewire::test(ListPayments::class)->searchTable('UPI-A')->assertCanSeeTableRecords([$aToken])->assertCanNotSeeTableRecords([$bToken]);
-    Livewire::test(ListPayments::class)->searchTable('Second Buyer')->assertCanSeeTableRecords([$bToken])->assertCanNotSeeTableRecords([$aToken]);
+    Livewire::test(ListPayments::class)->set('activeTab', 'all')->searchTable('UPI-A')->assertCanSeeTableRecords([$aToken])->assertCanNotSeeTableRecords([$bToken]);
+    Livewire::test(ListPayments::class)->set('activeTab', 'all')->searchTable('Second Buyer')->assertCanSeeTableRecords([$bToken])->assertCanNotSeeTableRecords([$aToken]);
 
     // Orders list with its status filter.
     Livewire::test(ListOrders::class)
@@ -538,7 +538,8 @@ test('payments waiting for approval open first under "To check"; cash needs no r
 
     $token = $a->tokenPayment->fresh();
     expect($token->status)->toBe(PaymentStatus::Submitted)->and($token->reference)->toBeNull();
-    expect($a->enquiry->messages()->latest('id')->value('body'))->toContain('by Cash. We will confirm it shortly.');
+    // messages() is sorted oldest first: reorder to read the newest.
+    expect($a->enquiry->messages()->reorder()->latest('id')->value('body'))->toContain('by Cash. We will confirm it shortly.');
 
     $this->actingAs($this->admin);
     Livewire::test(ListPayments::class)
