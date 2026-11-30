@@ -11,6 +11,7 @@ use App\Models\Frame;
 use App\Models\Glazing;
 use App\Models\Mat;
 use App\Models\Medium;
+use App\Models\Paint;
 use App\Models\Substrate;
 use App\Models\Tax;
 use App\Settings\CompanySettings;
@@ -138,33 +139,33 @@ it('leaves a new creation pending until an artist is chosen, with the range acro
         ->and($artwork['rate'])->toBe('₹80,000.00/m² (artist fee: Bina)');
 });
 
-it('prices a new creation as artist fee × area × medium × tier', function () {
+it('prices a new creation as artist fee × area × tier (the medium no longer scales it)', function () {
     $artist = Artist::create(['name' => 'Bina', 'fee_per_m2' => 8_000_000]);
-    $watercolour = Medium::create(['name' => 'Watercolour', 'kind' => 'hand_painted', 'price_factor' => 1.2]);
+    $watercolour = Medium::create(['name' => 'Watercolour', 'kind' => 'hand_painted']);
 
     $r = $this->engine->price(framedLine(['source_type' => 'custom_creation', 'artwork_id' => null, 'width_mm' => 1200, 'height_mm' => 900,
         'medium_id' => $watercolour->id, 'artist_id' => $artist->id, 'frame_id' => null, 'mat_id' => null, 'glazing_id' => null, 'finishing_ids' => []]));
     $artwork = collect($r['components'])->firstWhere('key', 'artwork');
 
-    // 1.08 m² × ₹80,000 × 1.2 = ₹1,03,680.
-    expect($artwork['sell'])->toBe(10_368_000)
+    // 1.08 m² × ₹80,000 = ₹86,400.
+    expect($artwork['sell'])->toBe(8_640_000)
         ->and($artwork['measure'])->toBe('120 × 90 cm = 1.08 m²')
-        ->and($artwork['rate'])->toBe('₹80,000.00/m² (artist fee: Bina) × 1.2 (Watercolour)')
+        ->and($artwork['rate'])->toBe('₹80,000.00/m² (artist fee: Bina)')
         ->and(collect($r['components'])->pluck('key'))->not->toContain('artist_labour');
 });
 
 it('prices a catalog artwork without a price of its own from its artist\'s fee', function () {
     $artist = Artist::create(['name' => 'Asha', 'fee_per_m2' => 6_000_000]);
-    $watercolour = Medium::create(['name' => 'Watercolour', 'kind' => 'hand_painted', 'price_factor' => 1.2]);
+    $watercolour = Medium::create(['name' => 'Watercolour', 'kind' => 'hand_painted']);
     $unpriced = Artwork::create(['code' => 'A2', 'title' => 'Dusk', 'type' => 'original', 'pricing_model' => 'fixed_per_size', 'artist_id' => $artist->id]);
 
     $r = $this->engine->price(framedLine(['artwork_id' => $unpriced->id, 'medium_id' => $watercolour->id, 'frame_id' => null, 'mat_id' => null, 'glazing_id' => null, 'finishing_ids' => []]));
     $artwork = collect($r['components'])->firstWhere('key', 'artwork');
 
-    // 0.35 m² × ₹60,000 × 1.2 = ₹25,200.
-    expect($artwork['sell'])->toBe(2_520_000)
+    // 0.35 m² × ₹60,000 = ₹21,000.
+    expect($artwork['sell'])->toBe(2_100_000)
         ->and($artwork['label'])->toBe('Dusk')
-        ->and($artwork['rate'])->toBe('₹60,000.00/m² (artist fee: Asha) × 1.2 (Watercolour)')
+        ->and($artwork['rate'])->toBe('₹60,000.00/m² (artist fee: Asha)')
         ->and($r['complete'])->toBeTrue();
 });
 
@@ -257,4 +258,34 @@ it('splits GST into CGST + SGST within the state and IGST across states', functi
     expect($other)->toMatchArray(['intra_state' => false, 'cgst' => 0, 'sgst' => 0, 'igst' => 18_000, 'grand_total' => 118_000]);
 
     expect($gst->calculate(100_000, '29', exempt: true)['tax'])->toBe(0);
+});
+
+it('costs machine paint/ink and machine time per m², and records the ml of each paint for stock', function () {
+    $white = Paint::create(['name' => 'Oil – White']);
+    $black = Paint::create(['name' => 'Oil – Black']);
+    $oil = Medium::create(['name' => 'Oil (machine)', 'kind' => 'hand_painted', 'method' => 'machine',
+        'paint_cost_per_m2' => 90_000, 'machine_cost_per_m2' => 60_000]);
+    $oil->paintUsages()->createMany([['paint_id' => $white->id, 'ml_per_m2' => 300], ['paint_id' => $black->id, 'ml_per_m2' => 100]]);
+
+    // 1000 × 540 mm = 0.54 m².
+    $r = $this->engine->price(framedLine(['width_mm' => 1000, 'height_mm' => 540, 'medium_id' => $oil->id, 'frame_id' => null, 'mat_id' => null, 'glazing_id' => null, 'finishing_ids' => []]));
+    $rows = collect($r['components'])->keyBy('key');
+
+    expect($rows['paint'])->toMatchArray(['label' => 'Paint / ink: Oil (machine)', 'cost' => 48_600, 'rate' => '₹900.00/m²']) // 0.54 × ₹900
+        ->and($rows['machine'])->toMatchArray(['label' => 'Machine time', 'cost' => 32_400, 'rate' => '₹600.00/m²'])  // 0.54 × ₹600
+        ->and(collect($r['materials'])->where('type', 'paint')->values()->all())->toBe([
+            ['type' => 'paint', 'id' => $white->id, 'ml' => 162.0], // 300 ml × 0.54
+            ['type' => 'paint', 'id' => $black->id, 'ml' => 54.0],
+        ]);
+
+    // Hand-painted: the artist brings the paint — no paint, no machine, nothing from stock.
+    $oil->update(['method' => 'hand_painted']);
+    $hand = $this->engine->price(framedLine(['width_mm' => 1000, 'height_mm' => 540, 'medium_id' => $oil->id]));
+    expect(collect($hand['components'])->pluck('key'))->not->toContain('paint')->not->toContain('machine')
+        ->and(collect($hand['materials'])->where('type', 'paint'))->toBeEmpty();
+
+    // Framing the customer's own artwork only: nothing is painted or printed.
+    $oil->update(['method' => 'machine']);
+    $frameOnly = $this->engine->price(framedLine(['source_type' => 'own_artwork', 'artwork_id' => null, 'own_service' => 'frame_only', 'medium_id' => $oil->id]));
+    expect(collect($frameOnly['components'])->pluck('key'))->not->toContain('paint')->not->toContain('machine');
 });

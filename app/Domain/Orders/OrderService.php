@@ -32,6 +32,7 @@ class OrderService
     public function __construct(
         private readonly EnquiryWorkflow $workflow,
         private readonly PricingSettings $rules,
+        private readonly OrderStock $stock,
     ) {}
 
     /**
@@ -75,6 +76,8 @@ class OrderService
             throw ValidationException::withMessages(['order' => 'This quotation has already been ordered.']);
         }
 
+        $this->takeStock($order, $by);
+
         $balance = $order->grand_total - $order->token_amount;
         $this->event($order, $by, 'placed', "Order {$order->number} placed for ".Money::format($order->grand_total).'. '
             .($order->token_amount > 0 ? 'Token amount '.Money::format($order->token_amount).' due now' : 'No token amount')
@@ -89,6 +92,7 @@ class OrderService
         if ($order->status === $status) {
             return $order;
         }
+        $wasCancelled = $order->status === OrderStatus::Cancelled;
         $order->status = $status;
         if ($status === OrderStatus::Delivered && ! $order->delivered_at) {
             $order->delivered_at = now();
@@ -98,6 +102,12 @@ class OrderService
             $order->delivered_at = null;
         }
         $order->save();
+
+        if ($status === OrderStatus::Cancelled) {
+            $this->stock->giveBack($order, 'cancelled', $by);
+        } elseif ($wasCancelled) {
+            $this->takeStock($order, $by);
+        }
 
         $note = "Order {$order->number}: {$status->customerLabel()}.";
         if ($status === OrderStatus::Delivered) {
@@ -234,6 +244,19 @@ class OrderService
             .Money::format($payment->amount)." is due again ({$reason}).");
 
         return $payment;
+    }
+
+    /** Takes the order's materials out of stock; a shortfall goes on the internal note and to staff only. */
+    private function takeStock(Order $order, User $by): void
+    {
+        $short = $this->stock->take($order, $by);
+        if ($short === []) {
+            return;
+        }
+
+        $summary = "Not enough stock for order {$order->number}: ".implode('; ', $short).'.';
+        $order->update(['internal_note' => trim(($order->internal_note ? $order->internal_note."\n" : '').$summary)]);
+        Notification::send($this->workflow->staffRecipients($order->enquiry), new OrderUpdated($order, 'stock_short', $summary));
     }
 
     /** A note in the enquiry thread for both sides, and mail / a bell notification for whoever should act. */

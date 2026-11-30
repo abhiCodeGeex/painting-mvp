@@ -45,6 +45,12 @@ interface StaffContext {
     template: `
         @if (estimate().mode !== 'hidden' && estimate().subtotal_high) {
             <div class="bg-muted/40 ml-auto w-full max-w-sm space-y-1 rounded-xl border p-4 text-sm">
+                @if (estimate().extras_total) {
+                    <div class="flex justify-between gap-4">
+                        <span class="text-muted-foreground">Packing &amp; delivery</span>
+                        <span class="tabular-nums">{{ inr(estimate().extras_total!) }}</span>
+                    </div>
+                }
                 <div class="flex justify-between gap-4">
                     <span class="text-muted-foreground">Estimated subtotal</span>
                     <span class="tabular-nums">{{ range(estimate().subtotal_low, estimate().subtotal_high) }}</span>
@@ -74,6 +80,7 @@ export class EstimateTotal {
     readonly withTax = input(false);
     protected half = computed(() => (this.estimate().tax_rate ?? 0) / 2);
     protected readonly range = formatInrRange;
+    protected inr = (paise: number) => formatInrRange(paise, paise);
 }
 
 /* ---------------------------- step 1: project ---------------------------- */

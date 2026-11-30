@@ -9,6 +9,7 @@ use App\Filament\Resources\Sales\Orders\Pages\ViewOrder;
 use App\Filament\Resources\Sales\Orders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\Sales\Quotes\QuoteResource;
 use App\Models\Order;
+use App\Models\StockItem;
 use App\Providers\Filament\AdminPanelProvider;
 use App\Support\Money;
 use BackedEnum;
@@ -103,7 +104,36 @@ class OrderResource extends Resource
                 TextEntry::make('balance')->label('Balance due')->state(fn (Order $record) => Money::format($record->balanceDue()))
                     ->color(fn (Order $record) => $record->balanceDue() > 0 ? 'warning' : 'success')->weight('bold'),
             ]),
+            Section::make('Materials taken from stock')->compact()->columnSpanFull()->schema([
+                TextEntry::make('materials')->hiddenLabel()
+                    ->state(fn (Order $record) => self::materialsUsed($record))
+                    ->listWithLineBreaks()
+                    ->placeholder('Nothing taken from stock (hand-added lines, or no stocked materials).'),
+            ]),
         ]);
+    }
+
+    /**
+     * Net stock per item for the order, e.g. "Walnut 30 mm — 3.4 m", with any shortfall.
+     *
+     * @return list<string>
+     */
+    private static function materialsUsed(Order $order): array
+    {
+        return $order->stockMovements()->with('stockItem.stockable')->get()
+            ->groupBy('stock_item_id')
+            ->map(function ($rows) {
+                $item = $rows->first()->stockItem;
+                $net = -round((float) $rows->sum('change'), 2);
+                $short = round((float) $rows->sum('shortfall'), 2);
+                $text = $item->name().' — '.StockItem::formatQuantity($net, $item->unit);
+                if ($net === 0.0 && $rows->count() > 1) {
+                    $text = $item->name().' — given back';
+                }
+
+                return $text.($short > 0 && $net !== 0.0 ? ' (short by '.StockItem::formatQuantity($short, $item->unit).')' : '');
+            })
+            ->values()->all();
     }
 
     public static function getRelations(): array

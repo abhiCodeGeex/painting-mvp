@@ -20,7 +20,7 @@ class OrderUpdated extends Notification implements ShouldQueue
     use Queueable;
 
     /**
-     * @param  'placed'|'payment_submitted'|'payment_received'|'payment_not_received'|'status'  $event
+     * @param  'placed'|'payment_submitted'|'payment_received'|'payment_not_received'|'status'|'stock_short'  $event
      * @param  string  $summary  one plain sentence, also posted in the enquiry thread
      */
     public function __construct(public Order $order, public string $event, public string $summary) {}
@@ -54,7 +54,7 @@ class OrderUpdated extends Notification implements ShouldQueue
             ->title($this->title())
             ->body($this->summary)
             ->icon($this->event === 'placed' ? 'heroicon-o-shopping-bag' : 'heroicon-o-banknotes')
-            ->iconColor($this->event === 'payment_submitted' ? 'warning' : 'success')
+            ->iconColor(in_array($this->event, ['payment_submitted', 'stock_short'], true) ? 'warning' : 'success')
             ->actions([
                 Action::make('open')->label('Open order')
                     ->url(OrderResource::getUrl('view', ['record' => $this->order], panel: 'admin'))
@@ -72,6 +72,7 @@ class OrderUpdated extends Notification implements ShouldQueue
             'payment_submitted' => "Payment to check – order {$number}",
             'payment_received' => "Payment received – order {$number}",
             'payment_not_received' => "Please check your payment – order {$number}",
+            'stock_short' => "Not enough stock – order {$number}",
             default => "Order {$number}: {$this->order->status->customerLabel()}",
         };
     }

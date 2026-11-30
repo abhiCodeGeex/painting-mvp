@@ -30,6 +30,7 @@ class Order extends Model
             'token_amount' => 'integer',
             'placed_at' => 'datetime',
             'delivered_at' => 'datetime',
+            'stock_taken_at' => 'datetime',
         ];
     }
 
@@ -73,6 +74,16 @@ class Order extends Model
     public function finalPayment(): HasOne
     {
         return $this->hasOne(Payment::class)->where('kind', PaymentKind::Final->value)->chaperone();
+    }
+
+    /**
+     * Stock taken for this order (and given back if it was cancelled).
+     *
+     * @return HasMany<StockMovement, $this>
+     */
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class)->orderBy('id');
     }
 
     public function amountPaid(): int

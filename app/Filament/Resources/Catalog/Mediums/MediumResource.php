@@ -3,17 +3,24 @@
 namespace App\Filament\Resources\Catalog\Mediums;
 
 use App\Enums\MediumKind;
+use App\Enums\MediumMethod;
 use App\Filament\Resources\Catalog\Mediums\Pages\ManageMediums;
 use App\Filament\Support\MasterForm;
 use App\Filament\Support\MasterResource;
 use App\Filament\Support\MasterTable;
+use App\Filament\Support\MoneyInput;
 use App\Models\Medium;
+use App\Models\Paint;
 use App\Providers\Filament\AdminPanelProvider;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -56,7 +63,43 @@ class MediumResource extends MasterResource
                 ->required()
                 ->native(false)
                 ->live(),
-            MasterForm::factor('price_factor')->required(),
+            Select::make('method')
+                ->label('Made by')
+                ->options(MediumMethod::class)
+                ->default(MediumMethod::HandPainted->value)
+                ->required()
+                ->native(false)
+                ->live()
+                ->helperText('Machine: priced from paint and machine cost per m², paints taken from stock. Hand-painted: the artist\'s fee prices it.'),
+            Section::make('Machine production')
+                ->description('Starting values are estimates: paint or print 1 m², measure what it used, and enter your own figures. Machine cost per m² = monthly machine costs ÷ m² produced per month.')
+                ->visible(fn (Get $get): bool => self::isMachine($get('method')))
+                ->columns(2)
+                ->columnSpanFull()
+                ->schema([
+                    MoneyInput::make('paint_cost_per_m2')->label('Paint / ink cost per m²')->required()->default(0),
+                    MoneyInput::make('machine_cost_per_m2')->label('Machine cost per m²')->required()->default(0),
+                    Repeater::make('paintUsages')
+                        ->relationship('paintUsages')
+                        ->label('Paint / ink used per m² (taken from stock on each order)')
+                        ->table([
+                            TableColumn::make('Paint / ink')->markAsRequired(),
+                            TableColumn::make('ml per m²')->width('10rem')->markAsRequired(),
+                        ])
+                        ->compact()
+                        ->schema([
+                            Select::make('paint_id')
+                                ->options(fn () => Paint::query()->orderBy('sort_order')->orderBy('name')->pluck('name', 'id'))
+                                ->required()
+                                ->searchable()
+                                ->distinct()
+                                ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
+                            TextInput::make('ml_per_m2')->numeric()->minValue(0.01)->step(0.01)->required()->suffix('ml'),
+                        ])
+                        ->addActionLabel('Add a paint / ink')
+                        ->defaultItems(0)
+                        ->columnSpanFull(),
+                ]),
             TextInput::make('min_resolution_ppi')
                 ->label('Minimum print resolution')
                 ->integer()
@@ -79,8 +122,13 @@ class MediumResource extends MasterResource
     {
         return MasterTable::configure($table, [
             TextColumn::make('name')->searchable(),
-            TextColumn::make('kind')->badge(),
-            TextColumn::make('price_factor')->label('Factor')->prefix('× ')->alignEnd(),
+            TextColumn::make('kind')->badge()->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('method')->label('Made by')->badge(),
+            TextColumn::make('costs')->label('Paint + machine / m²')
+                ->state(fn (Medium $record) => $record->isMachine()
+                    ? Money::format($record->paint_cost_per_m2).' + '.Money::format($record->machine_cost_per_m2)
+                    : '—')
+                ->alignEnd(),
             // All substrates shown, wrapping onto new lines (Filament's "Show more" toggle didn't respond).
             TextColumn::make('substrates.name')->label('Substrates')->badge()->wrap(),
         ], [
@@ -93,6 +141,11 @@ class MediumResource extends MasterResource
         return [
             'index' => ManageMediums::route('/'),
         ];
+    }
+
+    private static function isMachine(mixed $method): bool
+    {
+        return ($method instanceof MediumMethod ? $method : MediumMethod::tryFrom((string) $method)) === MediumMethod::Machine;
     }
 
     private static function isPrint(mixed $kind): bool

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Stock on hand for one catalogue item (frame moulding, mat, glazing or substrate).
+ * Stock on hand for one catalogue item (frame moulding, mat, glazing, substrate, or paint / ink).
  *
  * Status: Out at 0, Low under the threshold (20 by default), otherwise OK. When the status
  * gets worse (OK → Low, OK/Low → Out) admins get one alert; further drops within the same
@@ -32,6 +32,7 @@ class StockItem extends Model
         Mat::class => 'Mat board',
         Glazing::class => 'Glazing',
         Substrate::class => 'Substrate',
+        Paint::class => 'Paint & ink',
     ];
 
     protected $guarded = ['id'];
@@ -133,6 +134,33 @@ class StockItem extends Model
             return $locked->movements()->create([
                 'change' => round($after - $before, 2),
                 'quantity_after' => $after,
+                'note' => $note,
+                'user_id' => $by?->getKey(),
+            ]);
+        });
+    }
+
+    /**
+     * Stock taken for an order (negative) or given back (positive), linked to the order. Taking never
+     * fails: when there is not enough, the stock goes to 0 and the missing amount is kept as shortfall.
+     */
+    public function moveForOrder(float $change, Order $order, string $note, ?User $by = null): StockMovement
+    {
+        return DB::transaction(function () use ($change, $order, $note, $by): StockMovement {
+            $locked = static::query()->lockForUpdate()->findOrFail($this->getKey());
+            $before = $locked->quantity;
+            $after = round(max(0, $before + $change), 2);
+            $shortfall = round(max(0, -($before + $change)), 2);
+
+            $locked->quantity = $after;
+            $locked->save();
+            $this->setRawAttributes($locked->getAttributes(), true);
+
+            return $locked->movements()->create([
+                'order_id' => $order->getKey(),
+                'change' => round($after - $before, 2),
+                'quantity_after' => $after,
+                'shortfall' => $shortfall,
                 'note' => $note,
                 'user_id' => $by?->getKey(),
             ]);

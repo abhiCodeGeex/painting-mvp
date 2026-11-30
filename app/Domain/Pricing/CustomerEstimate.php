@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pricing;
 
+use App\Domain\Quotes\QuoteBuilder;
 use App\Models\Enquiry;
 use App\Models\EnquiryLine;
 use App\Settings\PricingSettings;
@@ -69,8 +70,11 @@ class CustomerEstimate
         $enquiry->loadMissing(['lines.finishings', 'deliveryAddress.state', 'customer']);
         $lines = $enquiry->lines->mapWithKeys(fn (EnquiryLine $l) => [$l->id => $this->forLine(LineConfig::fromLine($l), $enquiry)]);
 
-        $low = (int) $lines->sum('line_low');
-        $high = (int) $lines->sum('line_high');
+        // Packing, crate, delivery (and installation if asked for), as the quote will add them.
+        $extras = QuoteBuilder::defaultExtras($enquiry);
+        $extrasTotal = (int) array_sum(array_column($extras, 'amount'));
+        $low = (int) $lines->sum('line_low') + $extrasTotal;
+        $high = (int) $lines->sum('line_high') + $extrasTotal;
         $state = $enquiry->deliveryAddress?->state?->gst_code;
         $exempt = (bool) $enquiry->customer?->tax_exempt;
         $gstLow = $this->gst->calculate($low, $state, $exempt);
@@ -81,6 +85,8 @@ class CustomerEstimate
             'lines' => $lines->all(),
             'is_range' => $low !== $high,
             'complete' => $lines->every(fn ($l) => $l['complete']),
+            'extras' => array_map(fn ($e) => ['name' => $e['name'], 'amount' => $e['amount']], $extras),
+            'extras_total' => $extrasTotal,
             'subtotal_low' => $low,
             'subtotal_high' => $high,
             'tax_rate' => $gstLow['rate'],

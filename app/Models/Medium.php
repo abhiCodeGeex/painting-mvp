@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Enums\MediumKind;
+use App\Enums\MediumMethod;
 use App\Models\Concerns\IsMaster;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Oil, acrylic, watercolour, giclée print… (table "mediums" — Laravel would pluralise to
@@ -23,9 +25,26 @@ class Medium extends Model
     {
         return [
             'kind' => MediumKind::class,
-            'price_factor' => 'decimal:3',
+            'method' => MediumMethod::class,
+            'paint_cost_per_m2' => 'integer',
+            'machine_cost_per_m2' => 'integer',
             'min_resolution_ppi' => 'integer',
         ];
+    }
+
+    public function isMachine(): bool
+    {
+        return $this->method === MediumMethod::Machine;
+    }
+
+    /**
+     * The paints / inks this medium uses, with ml per m² (machine mediums).
+     *
+     * @return HasMany<MediumPaint, $this>
+     */
+    public function paintUsages(): HasMany
+    {
+        return $this->hasMany(MediumPaint::class);
     }
 
     /**

@@ -351,25 +351,34 @@ class QuoteBuilder
 
     private function prefillExtras(Quote $quote, Enquiry $enquiry): void
     {
+        foreach (self::defaultExtras($enquiry) as $i => $extra) {
+            $quote->extras()->create([...$extra, 'position' => $i + 1, 'inclusion' => 'charged']);
+        }
+    }
+
+    /**
+     * The extras (packing, crate, delivery, installation if asked for) a quote for this enquiry starts
+     * with. The customer's estimate includes them too, so it is not lower than the quote for no reason.
+     *
+     * @return list<array{extra_charge_id: int, name: string, amount: int}>
+     */
+    public static function defaultExtras(Enquiry $enquiry): array
+    {
         $pieces = (int) $enquiry->lines->sum('quantity');
         $areaM2 = $enquiry->lines->sum(fn (EnquiryLine $l) => $l->width_mm * $l->height_mm / 1_000_000 * $l->quantity);
 
-        $charges = ExtraCharge::query()->where('is_active', true)->orderBy('sort_order')->get()
-            ->filter(fn (ExtraCharge $c) => $c->type !== ExtraChargeType::Installation || $enquiry->installation_needed);
-
-        foreach ($charges->values() as $i => $charge) {
-            $quote->extras()->create([
+        return ExtraCharge::query()->where('is_active', true)->orderBy('sort_order')->get()
+            ->filter(fn (ExtraCharge $c) => $c->type !== ExtraChargeType::Installation || $enquiry->installation_needed)
+            ->map(fn (ExtraCharge $charge) => [
                 'extra_charge_id' => $charge->id,
-                'position' => $i + 1,
                 'name' => $charge->name,
-                'inclusion' => 'charged',
                 'amount' => (int) round(match ($charge->pricing_type) {
                     ExtraChargeBasis::PerPiece => $charge->cost * $pieces,
                     ExtraChargeBasis::PerSquareMetre => $charge->cost * $areaM2,
                     default => $charge->cost,
                 }),
-            ]);
-        }
+            ])
+            ->values()->all();
     }
 
     public function specText(EnquiryLine $line): string

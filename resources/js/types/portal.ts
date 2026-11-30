@@ -270,6 +270,8 @@ export interface EnquiryEstimate {
     lines: Record<number, LineEstimate>;
     is_range?: boolean;
     complete?: boolean;
+    /** Packing, crate, delivery (and installation if asked for), as the quote will add them. */
+    extras_total?: number;
     subtotal_low?: number;
     subtotal_high?: number;
     tax_rate?: number;

@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Enums\StockStatus;
+use App\Filament\Resources\Catalog\Paints\PaintResource;
 use App\Filament\Resources\Catalog\Substrates\SubstrateResource;
 use App\Filament\Resources\Framing\Frames\FrameResource;
 use App\Filament\Resources\Framing\Glazings\GlazingResource;
@@ -11,6 +12,7 @@ use App\Filament\Resources\Inventory\StockMovements\StockMovementResource;
 use App\Models\Frame;
 use App\Models\Glazing;
 use App\Models\Mat;
+use App\Models\Paint;
 use App\Models\StockItem;
 use App\Models\Substrate;
 use Filament\Actions\Action;
@@ -47,6 +49,7 @@ class StockColumns
         Mat::class => MatResource::class,
         Glazing::class => GlazingResource::class,
         Substrate::class => SubstrateResource::class,
+        Paint::class => PaintResource::class,
     ];
 
     /**

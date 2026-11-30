@@ -17,6 +17,7 @@ class StockMovement extends Model
         return [
             'change' => 'float',
             'quantity_after' => 'float',
+            'shortfall' => 'float',
         ];
     }
 
@@ -26,6 +27,16 @@ class StockMovement extends Model
     public function stockItem(): BelongsTo
     {
         return $this->belongsTo(StockItem::class);
+    }
+
+    /**
+     * The order the stock was taken for (or given back from), if any.
+     *
+     * @return BelongsTo<Order, $this>
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     /**

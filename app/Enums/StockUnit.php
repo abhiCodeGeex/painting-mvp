@@ -6,7 +6,7 @@ use App\Enums\Concerns\HasOptions;
 use Filament\Support\Contracts\HasLabel;
 
 /**
- * Unit stock is counted in: metres of moulding, sheets of board / glass, rolls, or m².
+ * Unit stock is counted in: metres of moulding, sheets of board / glass, rolls, m², or ml of paint / ink.
  */
 enum StockUnit: string implements HasLabel
 {
@@ -16,6 +16,7 @@ enum StockUnit: string implements HasLabel
     case Sheet = 'sheet';
     case Roll = 'roll';
     case SquareMetre = 'm2';
+    case Millilitre = 'ml';
 
     public function getLabel(): string
     {
@@ -24,6 +25,7 @@ enum StockUnit: string implements HasLabel
             self::Sheet => 'sheets',
             self::Roll => 'rolls',
             self::SquareMetre => 'm²',
+            self::Millilitre => 'ml',
         };
     }
 
@@ -32,6 +34,6 @@ enum StockUnit: string implements HasLabel
      */
     public function allowsFractions(): bool
     {
-        return $this === self::Metre || $this === self::SquareMetre;
+        return in_array($this, [self::Metre, self::SquareMetre, self::Millilitre], true);
     }
 }

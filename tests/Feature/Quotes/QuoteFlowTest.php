@@ -336,10 +336,9 @@ test('a new creation is pending until the admin chooses an artist, then priced b
 
     $price = app(QuoteBuilder::class)->linePrice($enquiryLine->fresh(), $enquiry, $asha->id);
     $artwork = collect($price['breakdown']['components'])->firstWhere('key', 'artwork');
-    $factor = (float) Medium::where('name', 'Giclée print')->value('price_factor');
 
-    // 60 × 40 cm = 0.24 m² × ₹60,000 × medium factor; no complexity, no artist labour.
-    expect($artwork['sell'])->toBe((int) round(0.24 * 6_000_000 * $factor))
+    // 60 × 40 cm = 0.24 m² × ₹60,000; no medium factor, complexity or artist labour.
+    expect($artwork['sell'])->toBe((int) round(0.24 * 6_000_000))
         ->and($artwork['label'])->toBe('New artwork by Asha Menon')
         ->and($artwork['rate'])->toContain('(artist fee: Asha Menon)')
         ->and($price['artist_id'])->toBe($asha->id)

@@ -2,12 +2,17 @@
 
 use App\Domain\Customers\CustomerAccounts;
 use App\Domain\Orders\OrderService;
+use App\Domain\Orders\OrderStock;
 use App\Domain\Quotes\QuoteBuilder;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentStatus;
 use App\Enums\QuoteStatus;
 use App\Enums\Role;
+use App\Filament\Resources\Catalog\Mediums\MediumResource;
+use App\Filament\Resources\Catalog\Mediums\Pages\ManageMediums;
+use App\Filament\Resources\Catalog\Paints\Pages\ManagePaints;
+use App\Filament\Resources\Catalog\Paints\PaintResource;
 use App\Filament\Resources\Sales\Enquiries\Pages\ViewEnquiry;
 use App\Filament\Resources\Sales\Orders\Pages\ListOrders;
 use App\Filament\Resources\Sales\Orders\Pages\ViewOrder;
@@ -20,6 +25,7 @@ use App\Models\Customer;
 use App\Models\Frame;
 use App\Models\Medium;
 use App\Models\Order;
+use App\Models\Paint;
 use App\Models\Quote;
 use App\Models\State;
 use App\Models\Substrate;
@@ -549,4 +555,103 @@ test('payments waiting for approval open first under "To check"; cash needs no r
         ->callAction(TestAction::make('receive')->table($token), data: ['method' => 'cash', 'paid_on' => today()->toDateString()])
         ->assertHasNoActionErrors();
     expect($token->fresh()->status)->toBe(PaymentStatus::Received);
+});
+
+test('placing an order takes its materials out of stock: metres exactly, sheets by how many pieces fit', function () {
+    $frame = Frame::where('code', 'FR-OAK-25')->firstOrFail()->stockItem;
+    $paper = Substrate::where('name', 'Fine-art paper 310 gsm')->firstOrFail();
+    // One 1000 × 700 mm sheet holds two 600 × 400 mm prints (turned sideways).
+    $paper->update(['max_width_mm' => 1000, 'max_height_mm' => 700]);
+    $frame->countAs(100);
+    $paper->stockItem->countAs(50);
+
+    $quote = approvedQuoteFor($this->customer, $this->admin);
+    $line = $quote->lines()->firstOrFail();
+    $line->update(['quantity' => 5]);
+    $metres = collect($line->breakdown['materials'])->firstWhere('type', 'frame')['metres'];
+
+    $order = app(OrderService::class)->place($quote->fresh(), $this->customer->user);
+
+    expect($frame->fresh()->quantity)->toBe(round(100 - 5 * $metres, 2))
+        ->and($paper->stockItem->fresh()->quantity)->toBe(47.0) // 5 prints, 2 per sheet → 3 sheets
+        ->and($order->fresh()->stock_taken_at)->not->toBeNull()
+        ->and($frame->movements()->first())->order_id->toBe($order->id)->note->toBe("Used for order {$order->number}");
+
+    // Taken once only.
+    app(OrderStock::class)->take($order->fresh());
+    expect($paper->stockItem->fresh()->quantity)->toBe(47.0);
+
+    // The order page lists what was taken.
+    $this->actingAs($this->admin);
+    Livewire::test(ViewOrder::class, ['record' => $order->getKey()])
+        ->assertSee('Materials taken from stock')
+        ->assertSee('Fine-art paper 310 gsm — 3 sheets');
+});
+
+test('cancelling an order puts its materials back; bringing it back takes them again', function () {
+    $frame = Frame::where('code', 'FR-OAK-25')->firstOrFail()->stockItem;
+    $frame->countAs(100);
+    $service = app(OrderService::class);
+    $order = $service->place(approvedQuoteFor($this->customer, $this->admin), $this->customer->user);
+    $after = $frame->fresh()->quantity;
+    expect($after)->toBeLessThan(100.0);
+
+    $service->setStatus($order, OrderStatus::Cancelled, $this->admin);
+    expect($frame->fresh()->quantity)->toBe(100.0)
+        ->and($order->fresh()->stock_taken_at)->toBeNull()
+        ->and($frame->movements()->first()->note)->toBe("Back from order {$order->number} (cancelled)");
+
+    $service->setStatus($order->fresh(), OrderStatus::Confirmed, $this->admin);
+    expect($frame->fresh()->quantity)->toBe($after);
+});
+
+test('short of stock: the order still goes through, stock goes to 0 and staff are told', function () {
+    $frame = Frame::where('code', 'FR-OAK-25')->firstOrFail()->stockItem;
+    $frame->countAs(1);
+    $quote = approvedQuoteFor($this->customer, $this->admin);
+    Notification::fake();
+
+    $order = app(OrderService::class)->place($quote, $this->customer->user);
+
+    $movement = $frame->movements()->first();
+    expect($order->exists)->toBeTrue()
+        ->and($frame->fresh()->quantity)->toBe(0.0)
+        ->and($movement->shortfall)->toBeGreaterThan(0)
+        ->and($order->fresh()->internal_note)->toContain('Not enough stock for order '.$order->number);
+    Notification::assertSentTo($this->admin, OrderUpdated::class, fn (OrderUpdated $n) => $n->event === 'stock_short');
+    // Never shown to the customer.
+    expect($order->enquiry->messages()->where('body', 'like', '%Not enough stock%')->exists())->toBeFalse();
+
+    // Cancelling gives back only what was really taken (1 m), not the shortfall.
+    app(OrderService::class)->setStatus($order, OrderStatus::Cancelled, $this->admin);
+    expect($frame->fresh()->quantity)->toBe(1.0);
+});
+
+test('a machine-made order takes its ink out of stock in ml; the admin shows paint & ink and medium costs', function () {
+    // The test line is a 60 × 40 cm Giclée print (0.24 m²); Giclée uses 2 ml of cyan per m².
+    $cyan = Paint::where('name', 'Giclée ink – Cyan')->firstOrFail()->stockItem;
+    $cyan->countAs(100);
+    expect($cyan->unit->value)->toBe('ml');
+
+    $quote = approvedQuoteFor($this->customer, $this->admin);
+    $line = $quote->lines()->firstOrFail();
+    $keys = collect($line->breakdown['components'])->pluck('key');
+    expect($keys)->toContain('paint')->toContain('machine')
+        // Paint and machine are our cost: they are part of the cost per piece.
+        ->and($line->unit_cost)->toBe(QuoteBuilder::costOf($line->breakdown));
+
+    $order = app(OrderService::class)->place($quote, $this->customer->user);
+    expect($cyan->fresh()->quantity)->toBe(99.52) // 100 − 2 ml × 0.24 m²
+        ->and($cyan->movements()->first()->order_id)->toBe($order->id);
+
+    // Cancel: the ink goes back.
+    app(OrderService::class)->setStatus($order, OrderStatus::Cancelled, $this->admin);
+    expect($cyan->fresh()->quantity)->toBe(100.0);
+
+    $this->actingAs($this->admin);
+    // 26 paints: search, as staff would (the list shows 10 per page).
+    $this->get(PaintResource::getUrl('index'))->assertOk();
+    Livewire::test(ManagePaints::class)->searchTable('Giclée ink – Cyan')->assertSee('Giclée ink – Cyan')->assertSee('Giclée print · 2 ml/m²');
+    $this->get(MediumResource::getUrl('index'))->assertOk();
+    Livewire::test(ManageMediums::class)->assertSee('Machine')->assertSee('₹400.00 + ₹150.00');
 });

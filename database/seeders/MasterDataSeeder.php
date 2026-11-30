@@ -171,24 +171,27 @@ class MasterDataSeeder extends Seeder
     {
         $canvas = [$s['canvas38']->id, $s['canvas20']->id, $s['canvasRoll']->id];
         $rows = [
-            'oil' => ['Oil on canvas', MediumKind::HandPainted, 1.5, null, [...$canvas, $s['panel']->id]],
-            'acrylic' => ['Acrylic on canvas', MediumKind::HandPainted, 1.3, null, [...$canvas, $s['panel']->id]],
-            'watercolour' => ['Watercolour on paper', MediumKind::HandPainted, 1.2, null, [$s['paper']->id]],
-            'giclee' => ['Giclée print', MediumKind::Print, 1.0, 150, [...$canvas, $s['paper']->id]],
-            'photo' => ['Photographic print', MediumKind::Print, 0.9, 200, [$s['paper']->id]],
+            'oil' => ['Oil on canvas', MediumKind::HandPainted, null, [...$canvas, $s['panel']->id]],
+            'acrylic' => ['Acrylic on canvas', MediumKind::HandPainted, null, [...$canvas, $s['panel']->id]],
+            'watercolour' => ['Watercolour on paper', MediumKind::HandPainted, null, [$s['paper']->id]],
+            'giclee' => ['Giclée print', MediumKind::Print, 150, [...$canvas, $s['paper']->id]],
+            'photo' => ['Photographic print', MediumKind::Print, 200, [$s['paper']->id]],
         ];
 
         $mediums = [];
         $i = 0;
-        foreach ($rows as $key => [$name, $kind, $factor, $ppi, $substrateIds]) {
+        foreach ($rows as $key => [$name, $kind, $ppi, $substrateIds]) {
             $medium = Medium::firstOrCreate(['name' => $name], [
-                'kind' => $kind, 'price_factor' => $factor, 'min_resolution_ppi' => $ppi, 'sort_order' => $i++,
+                'kind' => $kind, 'min_resolution_ppi' => $ppi, 'sort_order' => $i++,
             ]);
             if ($medium->wasRecentlyCreated) {
                 $medium->substrates()->sync($substrateIds);
             }
             $mediums[$key] = $medium;
         }
+
+        // Machine or hand-painted, paint/ink and machine cost per m², and the paints and inks used.
+        (new PaintSeeder)->run();
 
         return $mediums;
     }
