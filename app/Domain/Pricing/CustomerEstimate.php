@@ -52,6 +52,9 @@ class CustomerEstimate
             'quantity_discount_percent' => $r['quantity_discount_percent'],
             'rush_fee_percent' => $r['rush_fee_percent'],
             'items' => array_map(fn ($c) => ['label' => $c['label'], 'amount' => $c['sell']], $r['components']),
+            // A new creation before we choose the artist: their fee is a range across our artists.
+            'artist_fee_low' => $r['artist_fee_range'][0] ?? null,
+            'artist_fee_high' => $r['artist_fee_range'][1] ?? null,
             'outer_size' => ['width_mm' => $r['dimensions']['outer_w'], 'height_mm' => $r['dimensions']['outer_h']],
         ];
     }

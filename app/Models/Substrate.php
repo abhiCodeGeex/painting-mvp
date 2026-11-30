@@ -9,6 +9,7 @@ use App\Enums\SubstrateUnit;
 use App\Models\Concerns\HasStock;
 use App\Models\Concerns\IsMaster;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
@@ -70,5 +71,16 @@ class Substrate extends Model
     public function finishings(): BelongsToMany
     {
         return $this->belongsToMany(Finishing::class);
+    }
+
+    /**
+     * The board put behind this surface when it is framed (paper, unstretched canvas); none if it is
+     * rigid already (stretched canvas, wood panel, glass).
+     *
+     * @return BelongsTo<BackingBoard, $this>
+     */
+    public function backingBoard(): BelongsTo
+    {
+        return $this->belongsTo(BackingBoard::class);
     }
 }

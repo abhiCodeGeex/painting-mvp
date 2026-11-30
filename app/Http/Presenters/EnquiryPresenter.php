@@ -129,6 +129,8 @@ class EnquiryPresenter
                 'frame' => count($line->frameLayers()) > 1 || ($line->frameLayers()[0]['split'] ?? null) ? $line->frameLayersLabel() : $line->frame?->name,
                 'mat' => $line->mat?->name,
                 'glazing' => $line->glazing?->name,
+                // The board behind the picture: chosen by us, shown so the customer knows it is included.
+                'backing' => $line->backingBoard()?->name,
                 'finishings' => $line->finishings->pluck('name')->all(),
             ],
             'preview_image' => $line->previewImageUrl(),

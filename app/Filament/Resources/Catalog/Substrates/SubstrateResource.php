@@ -96,6 +96,13 @@ class SubstrateResource extends MasterResource
                     Toggle::make('allows_glazing')->label('Can have glass / acrylic')->default(true),
                     Toggle::make('allows_mat')->label('Can have a mat')->default(true),
                     Toggle::make('requires_frame')->label('Must be framed'),
+                    Select::make('backing_board_id')
+                        ->label('Backing board when framed')
+                        ->relationship('backingBoard', 'name')
+                        ->placeholder('None (already rigid)')
+                        ->helperText('Put behind the picture in the frame, cut to its inside size. Priced and taken from stock automatically.')
+                        ->native(false)
+                        ->columnSpanFull(),
                 ]),
 
             Section::make('Cost')

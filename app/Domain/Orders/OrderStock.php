@@ -4,12 +4,14 @@ namespace App\Domain\Orders;
 
 use App\Domain\Quotes\QuoteBuilder;
 use App\Enums\StockUnit;
+use App\Models\BackingBoard;
 use App\Models\Frame;
 use App\Models\Glazing;
 use App\Models\Mat;
 use App\Models\Order;
 use App\Models\Paint;
 use App\Models\QuoteLine;
+use App\Models\ReadyPiece;
 use App\Models\StockItem;
 use App\Models\StockMovement;
 use App\Models\Substrate;
@@ -34,6 +36,8 @@ class OrderStock
         'mat' => Mat::class,
         'glazing' => Glazing::class,
         'paint' => Paint::class,
+        'backing' => BackingBoard::class,
+        'ready_piece' => ReadyPiece::class,
     ];
 
     /**
@@ -59,6 +63,8 @@ class OrderStock
                     StockUnit::Metre => ($m['metres'] ?? 0) * $qty,
                     StockUnit::SquareMetre => (($m['w'] ?? 0) * ($m['h'] ?? 0) / 1_000_000) * $qty,
                     StockUnit::Millilitre => ($m['ml'] ?? 0) * $qty,
+                    // A ready-made piece: the finished piece itself, one per piece ordered.
+                    StockUnit::Piece => ($m['pieces'] ?? 1) * $qty,
                     default => $this->sheets($item, (int) ($m['w'] ?? 0), (int) ($m['h'] ?? 0), $qty),
                 };
                 if ($amount <= 0) {
@@ -153,7 +159,7 @@ class OrderStock
         $s = $item->stockable;
 
         return match (true) {
-            $s instanceof Mat => [$s->max_sheet_width_mm, $s->max_sheet_height_mm],
+            $s instanceof Mat, $s instanceof BackingBoard => [$s->max_sheet_width_mm, $s->max_sheet_height_mm],
             $s instanceof Glazing, $s instanceof Substrate => [$s->max_width_mm ?? null, $s->max_height_mm ?? null],
             default => [null, null],
         };

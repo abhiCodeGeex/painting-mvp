@@ -33,6 +33,8 @@ class StockItem extends Model
         Glazing::class => 'Glazing',
         Substrate::class => 'Substrate',
         Paint::class => 'Paint & ink',
+        BackingBoard::class => 'Backing board',
+        ReadyPiece::class => 'Ready-made piece',
     ];
 
     protected $guarded = ['id'];
@@ -224,7 +226,12 @@ class StockItem extends Model
     public static function formatQuantity(float $quantity, ?StockUnit $unit): string
     {
         $number = rtrim(rtrim(number_format($quantity, 2, '.', ','), '0'), '.');
+        // "1 piece", "1 sheet", "1 roll" — not "1 pieces".
+        $label = $unit?->getLabel() ?? '';
+        if ((float) $quantity === 1.0 && in_array($unit, [StockUnit::Sheet, StockUnit::Roll, StockUnit::Piece], true)) {
+            $label = rtrim($label, 's');
+        }
 
-        return trim($number.' '.($unit?->getLabel() ?? ''));
+        return trim($number.' '.$label);
     }
 }

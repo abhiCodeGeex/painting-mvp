@@ -172,6 +172,14 @@ export function liveEstimate(enquiryId: Signal<number>, payload: Signal<Record<s
                                     : 'mt-2 space-y-1 border-t pt-2 text-xs'
                             "
                         >
+                            @if (est.artist_fee_low != null) {
+                                <li class="flex justify-between gap-2 font-medium">
+                                    <span class="truncate">Artist's fee (our artists' range)</span>
+                                    <span class="tabular-nums"
+                                        >{{ inr(est.artist_fee_low) }} – {{ inr(est.artist_fee_high ?? est.artist_fee_low) }}</span
+                                    >
+                                </li>
+                            }
                             @for (item of est.items; track item.label) {
                                 <li class="flex justify-between gap-2">
                                     <span class="text-muted-foreground truncate">{{ item.label }}</span>

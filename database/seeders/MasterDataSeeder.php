@@ -192,6 +192,8 @@ class MasterDataSeeder extends Seeder
 
         // Machine or hand-painted, paint/ink and machine cost per m², and the paints and inks used.
         (new PaintSeeder)->run();
+        // Backing boards behind framed paper and unstretched canvas.
+        (new BackingBoardSeeder)->run();
 
         return $mediums;
     }

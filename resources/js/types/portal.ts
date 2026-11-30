@@ -77,6 +77,7 @@ export interface EnquiryLine {
         frame: string | null;
         mat: string | null;
         glazing: string | null;
+        backing?: string | null;
         finishings: string[];
     };
     preview_image: string | null;
@@ -202,9 +203,18 @@ export interface CatalogMat {
 export interface CatalogOptions {
     /** Gap (mm, each side) between the mat/picture and a frame's rebate; part of the outer size when framed. */
     rebate_allowance_mm?: number;
+    /** The board behind the customer's own artwork framed as it is. */
+    default_backing_board?: string | null;
     artworks: CatalogArtwork[];
     categories: string[];
-    mediums: { id: number; name: string; kind: string; substrate_ids: number[]; description: string | null }[];
+    mediums: {
+        id: number;
+        name: string;
+        kind: string;
+        method?: 'machine' | 'hand_painted' | null;
+        substrate_ids: number[];
+        description: string | null;
+    }[];
     substrates: {
         id: number;
         name: string;
@@ -213,6 +223,8 @@ export interface CatalogOptions {
         allows_glazing: boolean;
         allows_mat: boolean;
         requires_frame: boolean;
+        /** The board put behind this surface when framed, if it needs one. */
+        backing_board?: string | null;
         max_width_mm: number | null;
         max_height_mm: number | null;
     }[];
@@ -249,6 +261,9 @@ export interface ProjectOptions {
 /** Customer-facing price estimate for one line (paise). */
 export interface LineEstimate {
     mode: 'exact' | 'range' | 'hidden';
+    /** A new creation before we choose the artist: their fee per piece, across our artists. */
+    artist_fee_low?: number | null;
+    artist_fee_high?: number | null;
     is_range?: boolean;
     available?: boolean;
     complete?: boolean;

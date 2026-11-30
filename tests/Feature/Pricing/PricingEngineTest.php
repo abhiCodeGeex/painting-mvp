@@ -5,6 +5,7 @@ use App\Domain\Pricing\LineConfig;
 use App\Domain\Pricing\PricingEngine;
 use App\Models\Artist;
 use App\Models\Artwork;
+use App\Models\BackingBoard;
 use App\Models\ComplexityLevel;
 use App\Models\Finishing;
 use App\Models\Frame;
@@ -288,4 +289,43 @@ it('costs machine paint/ink and machine time per m², and records the ml of each
     $oil->update(['method' => 'machine']);
     $frameOnly = $this->engine->price(framedLine(['source_type' => 'own_artwork', 'artwork_id' => null, 'own_service' => 'frame_only', 'medium_id' => $oil->id]));
     expect(collect($frameOnly['components'])->pluck('key'))->not->toContain('paint')->not->toContain('machine');
+});
+
+it('puts our backing board behind a framed paper print, cut to the frame\'s inside size; none when unframed or rigid', function () {
+    $foam = BackingBoard::create(['name' => 'Foam board 5 mm', 'cost_per_m2' => 50_000]);
+    $mdf = BackingBoard::create(['name' => 'MDF 3 mm', 'cost_per_m2' => 35_000, 'is_default' => true]);
+    $this->substrate->update(['backing_board_id' => $foam->id]);
+
+    // 500 × 700 picture + 50 mm mat + 2 mm allowance = 604 × 804 inside the frame = 0.4856 m² (as shown) × ₹500 = ₹242.80.
+    $r = $this->engine->price(framedLine());
+    $row = collect($r['components'])->firstWhere('key', 'backing');
+    expect($row)->toMatchArray(['label' => 'Backing board: Foam board 5 mm', 'cost' => 24_280, 'rate' => '₹500.00/m²'])
+        ->and($row['measure'])->toBe('Inside the frame 60.4 × 80.4 cm = 0.4856 m²')
+        ->and(collect($r['materials'])->firstWhere('type', 'backing'))->toBe(['type' => 'backing', 'id' => $foam->id, 'w' => 604, 'h' => 804]);
+
+    // Not framed: no board.
+    $bare = $this->engine->price(framedLine(['frame_id' => null, 'mat_id' => null, 'glazing_id' => null]));
+    expect(collect($bare['components'])->pluck('key'))->not->toContain('backing');
+
+    // A rigid surface (no board set): none.
+    $this->substrate->update(['backing_board_id' => null]);
+    expect(collect($this->engine->price(framedLine())['components'])->pluck('key'))->not->toContain('backing');
+
+    // The customer's own artwork, framed as it is: the default board.
+    $own = $this->engine->price(framedLine(['source_type' => 'own_artwork', 'artwork_id' => null, 'own_service' => 'frame_only', 'substrate_id' => null]));
+    expect(collect($own['components'])->firstWhere('key', 'backing')['label'])->toBe('Backing board: MDF 3 mm');
+});
+
+it('prices a machine-printed new creation without any artist fee: paint, machine time and materials only', function () {
+    Artist::create(['name' => 'Bina', 'fee_per_m2' => 8_000_000]);
+    $print = Medium::create(['name' => 'Giclée (machine)', 'kind' => 'print', 'method' => 'machine', 'paint_cost_per_m2' => 40_000, 'machine_cost_per_m2' => 15_000]);
+
+    $r = $this->engine->price(framedLine(['source_type' => 'custom_creation', 'artwork_id' => null, 'medium_id' => $print->id,
+        'frame_id' => null, 'mat_id' => null, 'glazing_id' => null, 'finishing_ids' => []]));
+    $keys = collect($r['components'])->pluck('key');
+
+    expect($keys)->not->toContain('artwork')->toContain('paint')->toContain('machine')
+        ->and($r['pending'])->not->toContain('Choose an artist')
+        ->and($r['artist_fee_range'])->toBeNull()
+        ->and($r['complete'])->toBeTrue();
 });

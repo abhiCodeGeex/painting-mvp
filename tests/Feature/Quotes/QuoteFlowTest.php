@@ -311,7 +311,7 @@ test('each quote line keeps a breakdown of how its price was worked out, shown o
         ->assertOk()
         ->assertSee('Cost breakdown')
         // In plain words: how much moulding, at what rate per metre.
-        ->assertSee('(incl. corners and 10% extra for cutting)')
+        ->assertSee('incl. corners and 10% extra for cutting')
         ->assertSee('Cost per piece')
         ->assertSee('Profit')
         ->assertDontSee('Framing work')
@@ -326,7 +326,7 @@ test('each quote line keeps a breakdown of how its price was worked out, shown o
 test('a new creation is pending until the admin chooses an artist, then priced by their fee', function () {
     $enquiry = submittedEnquiry($this->customer);
     $enquiryLine = $enquiry->lines()->firstOrFail();
-    $enquiryLine->update(['source_type' => 'custom_creation', 'artwork_id' => null]);
+    $enquiryLine->update(['source_type' => 'custom_creation', 'artwork_id' => null, 'medium_id' => Medium::where('name', 'Oil on canvas – hand-painted by artist')->value('id')]);
     $asha = Artist::where('name', 'Asha Menon')->firstOrFail();
     expect($asha->fee_per_m2)->toBe(6_000_000); // seeded
 
@@ -348,7 +348,7 @@ test('a new creation is pending until the admin chooses an artist, then priced b
 
 test('choosing the artist on the quote page re-prices the line straight away', function () {
     $enquiry = submittedEnquiry($this->customer);
-    $enquiry->lines()->firstOrFail()->update(['source_type' => 'custom_creation', 'artwork_id' => null]);
+    $enquiry->lines()->firstOrFail()->update(['source_type' => 'custom_creation', 'artwork_id' => null, 'medium_id' => Medium::where('name', 'Oil on canvas – hand-painted by artist')->value('id')]);
     $quote = app(QuoteBuilder::class)->createFromEnquiry($enquiry->fresh(), $this->admin);
     $line = $quote->lines()->firstOrFail();
     $luca = Artist::where('name', 'Luca Bianchi')->firstOrFail();
@@ -416,7 +416,7 @@ test('quote lines have no separate work section: labour per piece covers it, and
 
 test('a quote cannot be sent until every line is finished and has a margin', function () {
     $enquiry = submittedEnquiry($this->customer);
-    $enquiry->lines()->firstOrFail()->update(['source_type' => 'custom_creation', 'artwork_id' => null]);
+    $enquiry->lines()->firstOrFail()->update(['source_type' => 'custom_creation', 'artwork_id' => null, 'medium_id' => Medium::where('name', 'Oil on canvas – hand-painted by artist')->value('id')]);
     $builder = app(QuoteBuilder::class);
     $quote = $builder->createFromEnquiry($enquiry->fresh(), $this->admin);
     $line = $quote->lines()->firstOrFail();
@@ -463,7 +463,7 @@ test('a line with no price blocks sending, optional or not, ticked or not', func
 
 test('an unticked optional line still waiting for an artist blocks sending', function () {
     $enquiry = submittedEnquiry($this->customer);
-    $enquiry->lines()->firstOrFail()->update(['source_type' => 'custom_creation', 'artwork_id' => null]);
+    $enquiry->lines()->firstOrFail()->update(['source_type' => 'custom_creation', 'artwork_id' => null, 'medium_id' => Medium::where('name', 'Oil on canvas – hand-painted by artist')->value('id')]);
     $builder = app(QuoteBuilder::class);
     $quote = $builder->createFromEnquiry($enquiry->fresh(), $this->admin);
     $line = $quote->lines()->firstOrFail();

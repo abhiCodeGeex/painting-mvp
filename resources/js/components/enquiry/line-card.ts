@@ -63,6 +63,7 @@ export class LineCard {
             l.labels.frame ? `Frame: ${l.labels.frame}` : l.frame_advice_requested ? 'Frame: advise me' : 'No frame',
             l.labels.mat ? `Mat: ${l.labels.mat}` : null,
             l.labels.glazing,
+            l.labels.backing ? `Backing: ${l.labels.backing}` : null,
         ]
             .filter(Boolean)
             .join(' · ');

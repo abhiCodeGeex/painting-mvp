@@ -394,6 +394,7 @@ class QuoteBuilder
             $line->frame ? 'Frame: '.$line->frameLayersLabel() : ($line->frame_advice_requested ? 'Frame: to be advised' : 'No frame'),
             $line->mat ? "Mat: {$line->mat->name}" : null,
             $line->glazing?->name,
+            ($board = $line->backingBoard()) ? "Backing: {$board->name}" : null,
         ];
 
         return collect($parts)->filter()->implode(' · ');

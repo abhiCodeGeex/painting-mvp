@@ -12,6 +12,7 @@ use App\Enums\ProjectType;
 use App\Enums\SizeReference;
 use App\Enums\UsageRights;
 use App\Models\Artwork;
+use App\Models\BackingBoard;
 use App\Models\Category;
 use App\Models\Enquiry;
 use App\Models\EnquiryLine;
@@ -67,10 +68,13 @@ class CatalogOptions
                 'id' => $m->id,
                 'name' => $m->name,
                 'kind' => $m->kind->value,
+                'method' => $m->method?->value,
                 'substrate_ids' => $m->substrates->pluck('id')->all(),
                 'description' => $m->description,
             ])->values()->all(),
-            'substrates' => Substrate::active()->ordered()->get()->map(fn (Substrate $s) => [
+            // The board we put behind the customer's own artwork when we frame it as it is.
+            'default_backing_board' => BackingBoard::query()->where('is_active', true)->where('is_default', true)->orderBy('sort_order')->value('name'),
+            'substrates' => Substrate::active()->ordered()->with('backingBoard')->get()->map(fn (Substrate $s) => [
                 'id' => $s->id,
                 'name' => $s->name,
                 'depth_mm' => $s->depth_mm,
@@ -78,6 +82,8 @@ class CatalogOptions
                 'allows_glazing' => $s->allows_glazing,
                 'allows_mat' => $s->allows_mat,
                 'requires_frame' => $s->requires_frame,
+                // Put behind this surface when framed (we choose it; shown so it is clearly included).
+                'backing_board' => $s->backingBoard?->name,
                 'max_width_mm' => $s->max_width_mm,
                 'max_height_mm' => $s->max_height_mm,
             ])->values()->all(),

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Sales\Quotes;
 
+use App\Domain\Pricing\BreakdownParts;
 use App\Domain\Pricing\GstCalculator;
 use App\Domain\Quotes\QuoteBuilder;
 use App\Enums\QuoteStatus;
@@ -397,7 +398,10 @@ class QuoteResource extends Resource
 
     private static function isCustomCreation(?int $enquiryLineId): bool
     {
-        return $enquiryLineId && EnquiryLine::whereKey($enquiryLineId)->where('source_type', 'custom_creation')->exists();
+        // A machine-printed new creation needs no artist.
+        $line = $enquiryLineId ? EnquiryLine::with('medium')->whereKey($enquiryLineId)->where('source_type', 'custom_creation')->first() : null;
+
+        return $line !== null && ! $line->medium?->isMachine();
     }
 
     /** @var array<string, array<string, mixed>|null> */
@@ -412,15 +416,36 @@ class QuoteResource extends Resource
     public static function lineBreakdown(Get $get): ?array
     {
         $saved = $get('breakdown');
-        if (is_array($saved) && isset($saved['components']) && (($saved['components'][0]['measure'] ?? null) !== null || $saved['components'] === [])) {
+        $savedOk = is_array($saved) && isset($saved['components']) && (($saved['components'][0]['measure'] ?? null) !== null || $saved['components'] === []);
+        if ($savedOk && (array_key_exists('parts', $saved['components'][0] ?? ['parts' => []]) || ! $get('enquiry_line_id'))) {
+            return $saved;
+        }
+        // Saved before each sum was recorded: work it out again to show the sums, but only if it comes to the
+        // very same cost (a saved quote never shows different money).
+        if ($savedOk) {
+            $fresh = self::freshBreakdown((int) $get('enquiry_line_id'), $get('artist_id') ? (int) $get('artist_id') : null);
+
+            if ($fresh && QuoteBuilder::costOf($fresh) === QuoteBuilder::costOf($saved)) {
+                return $fresh;
+            }
+            // Prices changed since: read the sums back from the saved rows themselves.
+            $saved['components'] = array_map(fn (array $c) => [...$c, 'parts' => BreakdownParts::fromText($c)], $saved['components']);
+
             return $saved;
         }
 
         $lineId = $get('enquiry_line_id');
-        if (! $lineId) {
-            return null;
-        }
-        $artist = $get('artist_id') ? (int) $get('artist_id') : null;
+
+        return $lineId ? self::freshBreakdown((int) $lineId, $get('artist_id') ? (int) $get('artist_id') : null) : null;
+    }
+
+    /**
+     * The pricing engine's breakdown for an enquiry line today (with the chosen artist), cached per request.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function freshBreakdown(int $lineId, ?int $artist): ?array
+    {
         $key = $lineId.':'.$artist;
         if (! array_key_exists($key, self::$breakdownCache)) {
             $line = EnquiryLine::with('enquiry')->find($lineId);

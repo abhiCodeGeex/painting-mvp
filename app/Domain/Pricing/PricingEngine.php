@@ -7,6 +7,7 @@ use App\Enums\PricingType;
 use App\Enums\Rounding;
 use App\Models\Artist;
 use App\Models\Artwork;
+use App\Models\BackingBoard;
 use App\Models\Finishing;
 use App\Models\Frame;
 use App\Models\Glazing;
@@ -83,12 +84,15 @@ class PricingEngine
         // What one piece physically uses, for stock: frame metres (incl. corners and waste), sheet sizes.
         $materials = [];
         // $sell > 0: already a selling price (no markup). Otherwise the cost is marked up below.
-        $add = function (string $key, string $label, string $measure, string $rate, int $cost, int $sell = 0) use (&$components): void {
+        // $parts: the sums the amount is made of (quantity × rate = amount), shown line by line on the quote.
+        $add = function (string $key, string $label, string $measure, string $rate, int $cost, int $sell = 0, array $parts = []) use (&$components): void {
             if ($cost > 0 || $sell > 0) {
                 $components[] = ['key' => $key, 'label' => $label, 'measure' => $measure, 'rate' => $rate,
-                    'marked_up' => $sell === 0, 'cost' => $cost, 'sell' => $sell];
+                    'marked_up' => $sell === 0, 'cost' => $cost, 'sell' => $sell, 'parts' => $parts];
             }
         };
+        $part = fn (float $qty, string $unit, int $rate, ?string $what = null, ?string $note = null) => self::part($qty, $unit, $rate, $what, $note);
+        $total = fn (array $parts): int => (int) array_sum(array_column($parts, 'amount'));
 
         // ---- the artwork itself (already a selling price, no markup) ----
         $commissionRange = null;
@@ -100,23 +104,28 @@ class PricingEngine
                     break;
                 }
                 // The artwork's own price if it has one, else its artist's fee per m².
-                [$artworkSell, $measure, $rate] = $this->hasOwnPrice($artwork)
+                [$artworkSell, $measure, $rate, $artParts] = $this->hasOwnPrice($artwork)
                     ? $this->catalogPrice($artwork, $dims['image_w'], $dims['image_h'], $tierFactor, $factorText)
                     : $this->artistFeePrice($artwork, $areaM2, $imageSize, $tierFactor, $factorText);
-                $add('artwork', $artwork->title, $measure, $rate, 0, $artworkSell);
+                $add('artwork', $artwork->title, $measure, $rate, 0, $artworkSell, $artParts);
                 break;
 
             case 'custom_creation':
-                // Priced by the artist we choose on the quote: their fee per m² × area × medium × tier.
+                // Machine print: no artist — priced by paint/ink, machine time and materials (below).
+                if ($medium?->isMachine()) {
+                    break;
+                }
+                // Hand painting: priced by the artist we choose on the quote: their fee per m² × area × tier.
                 $base = $areaM2 * $tierFactor;
                 $artist = $c->artistId ? Artist::find($c->artistId) : null;
                 if ($artist) {
                     if ($artist->fee_per_m2 <= 0) {
                         $pending[] = "Set a fee per m² for {$artist->name}";
                     }
-                    $artworkSell = (int) round($base * $artist->fee_per_m2);
+                    $artParts = [self::part($areaM2, 'm²', $artist->fee_per_m2, null, 'artist fee: '.$artist->name, $tierFactor, $tier?->name)];
+                    $artworkSell = $total($artParts);
                     $add('artwork', "New artwork by {$artist->name}", $imageSize,
-                        $this->money($artist->fee_per_m2)."/m² (artist fee: {$artist->name})".$factorText, 0, $artworkSell);
+                        $this->money($artist->fee_per_m2)."/m² (artist fee: {$artist->name})".$factorText, 0, $artworkSell, $artParts);
                     break;
                 }
 
@@ -137,20 +146,25 @@ class PricingEngine
         $framingOnly = $c->sourceType === 'own_artwork' && $c->ownService !== 'reproduce_and_frame';
         if ($substrate && ! $framingOnly) {
             $materials[] = ['type' => 'substrate', 'id' => $substrate->id, 'w' => $dims['image_w'], 'h' => $dims['image_h']];
-            $edge = $imagePerimeterM * $substrate->cost_per_perimeter_m;
+            $subParts = array_values(array_filter([
+                $part($areaM2, 'm²', $substrate->cost_per_m2, null, $this->size($dims['image_w'], $dims['image_h'])),
+                $substrate->cost_per_perimeter_m ? $part($imagePerimeterM, 'm', $substrate->cost_per_perimeter_m, 'of edge') : null,
+            ]));
             $add('substrate', $substrate->name,
                 $imageSize.($substrate->cost_per_perimeter_m ? ' · edge 2 × ('.$this->cmNum($dims['image_w']).' + '.$this->cmNum($dims['image_h']).') cm = '.$this->m($imagePerimeterM) : ''),
                 $this->money($substrate->cost_per_m2).'/m²'.($substrate->cost_per_perimeter_m ? ' + '.$this->money($substrate->cost_per_perimeter_m).'/m of edge' : ''),
-                (int) round($areaM2 * $substrate->cost_per_m2 + $edge));
+                $total($subParts), 0, $subParts);
         } elseif (! $substrate && ! $framingOnly) {
             $pending[] = 'Surface to be advised';
         }
 
         if ($medium && $medium->isMachine() && ! $framingOnly) {
+            $paintParts = [$part($areaM2, 'm²', $medium->paint_cost_per_m2)];
+            $machineParts = [$part($areaM2, 'm²', $medium->machine_cost_per_m2)];
             $add('paint', 'Paint / ink: '.$medium->name, $imageSize,
-                $this->money($medium->paint_cost_per_m2).'/m²', (int) round($areaM2 * $medium->paint_cost_per_m2));
+                $this->money($medium->paint_cost_per_m2).'/m²', $total($paintParts), 0, $paintParts);
             $add('machine', 'Machine time', $imageSize,
-                $this->money($medium->machine_cost_per_m2).'/m²', (int) round($areaM2 * $medium->machine_cost_per_m2));
+                $this->money($medium->machine_cost_per_m2).'/m²', $total($machineParts), 0, $machineParts);
             foreach ($medium->paintUsages as $usage) {
                 $materials[] = ['type' => 'paint', 'id' => $usage->paint_id, 'ml' => round($usage->ml_per_m2 * $areaM2, 2)];
             }
@@ -158,8 +172,8 @@ class PricingEngine
 
         if ($frame) {
             // One row per moulding per layer (a single plain frame keeps the 'frame' row).
-            foreach ($this->frameRows($frameLayers, $dims['layers'], $materials) as [$key, $label, $measure, $rate, $cost]) {
-                $add($key, $label, $measure, $rate, $cost);
+            foreach ($this->frameRows($frameLayers, $dims['layers'], $materials) as [$key, $label, $measure, $rate, $cost, $frameParts]) {
+                $add($key, $label, $measure, $rate, $cost, 0, $frameParts);
             }
         } elseif ($c->frameAdvice) {
             $pending[] = 'Frame to be advised';
@@ -168,28 +182,44 @@ class PricingEngine
         if ($mat) {
             $materials[] = ['type' => 'mat', 'id' => $mat->id, 'w' => $dims['mat_outer_w'], 'h' => $dims['mat_outer_h']];
             $matArea = $dims['mat_outer_w'] * $dims['mat_outer_h'] / 1_000_000;
+            $matParts = array_values(array_filter([
+                $part($matArea, 'm²', $mat->cost_per_m2, null, $this->size($dims['mat_outer_w'], $dims['mat_outer_h']).', '.$dims['mat_border'].' mm border'),
+                $mat->cut_fee ? $part(1, 'piece', $mat->cut_fee, 'cutting') : null,
+            ]));
             $add('mat', "Mat: {$mat->name}",
                 $this->size($dims['mat_outer_w'], $dims['mat_outer_h']).' ('.$dims['mat_border'].' mm border) = '.$this->m2($matArea),
                 $this->money($mat->cost_per_m2).'/m²'.($mat->cut_fee ? ' + '.$this->money($mat->cut_fee).' cutting' : ''),
-                (int) round($matArea * $mat->cost_per_m2) + $mat->cut_fee);
+                $total($matParts), 0, $matParts);
+        }
+
+        // The board behind the picture (we choose it, by surface), cut to the frame's inside size.
+        if ($backing = BackingBoard::for($substrate, $framed, $framingOnly)) {
+            $materials[] = ['type' => 'backing', 'id' => $backing->id, 'w' => $dims['rebate_w'], 'h' => $dims['rebate_h']];
+            $boardArea = $dims['rebate_w'] * $dims['rebate_h'] / 1_000_000;
+            $boardParts = [$part($boardArea, 'm²', $backing->cost_per_m2, null, 'inside the frame, '.$this->size($dims['rebate_w'], $dims['rebate_h']))];
+            $add('backing', 'Backing board: '.$backing->name,
+                'Inside the frame '.$this->size($dims['rebate_w'], $dims['rebate_h']).' = '.$this->m2($boardArea),
+                $this->money($backing->cost_per_m2).'/m²',
+                $total($boardParts), 0, $boardParts);
         }
 
         if ($glazing) {
             $materials[] = ['type' => 'glazing', 'id' => $glazing->id, 'w' => $dims['rebate_w'], 'h' => $dims['rebate_h']];
             $glassArea = $dims['rebate_w'] * $dims['rebate_h'] / 1_000_000;
+            $glassParts = [$part($glassArea, 'm²', $glazing->cost_per_m2, null, 'inside the frame, '.$this->size($dims['rebate_w'], $dims['rebate_h']))];
             $add('glazing', $glazing->name,
                 'Rebate '.$this->size($dims['rebate_w'], $dims['rebate_h']).' = '.$this->m2($glassArea),
                 $this->money($glazing->cost_per_m2).'/m²',
-                (int) round($glassArea * $glazing->cost_per_m2));
+                $total($glassParts), 0, $glassParts);
         }
 
         foreach ($finishings as $f) {
-            [$amount, $measure, $rate] = match ($f->pricing_type) {
-                PricingType::PerSquareMetre => [$areaM2 * $f->cost, $imageSize, $this->money($f->cost).'/m²'],
-                PricingType::PerPerimeterMetre => [$perimeterM * $f->cost, 'Perimeter '.$this->m($perimeterM), $this->money($f->cost).'/m'],
-                default => [$f->cost, '1 piece', $this->money($f->cost).' per piece'],
+            [$finPart, $measure, $rate] = match ($f->pricing_type) {
+                PricingType::PerSquareMetre => [$part($areaM2, 'm²', $f->cost), $imageSize, $this->money($f->cost).'/m²'],
+                PricingType::PerPerimeterMetre => [$part($perimeterM, 'm', $f->cost, 'around the frame'), 'Perimeter '.$this->m($perimeterM), $this->money($f->cost).'/m'],
+                default => [$part(1, 'piece', $f->cost), '1 piece', $this->money($f->cost).' per piece'],
             };
-            $add('finishing_'.$f->id, $f->name, $measure, $rate, (int) round($amount));
+            $add('finishing_'.$f->id, $f->name, $measure, $rate, $finPart['amount'], 0, [$finPart]);
         }
 
         // Labour is not priced here: staff enter it per piece on the quote line.
@@ -256,6 +286,8 @@ class PricingEngine
             'unit_margin' => $unitPrice - $unitCost,
             'margin_percent' => $unitPrice > 0 ? round(($unitPrice - $unitCost) / $unitPrice * 100, 1) : null,
             'line_total' => $unitPrice * $c->quantity,
+            // No artist chosen yet: the artist's fee per piece across our artists (low, high).
+            'artist_fee_range' => $commissionRange,
             'estimate' => [
                 'unit_low' => $low,
                 'unit_high' => $high,
@@ -369,7 +401,7 @@ class PricingEngine
      * @param  list<array{frame: Frame, split: array{frame: Frame, mode: string}|null}>  $layers
      * @param  list<array<string, int>>  $dims  dimensions()['layers']
      * @param  list<array<string, mixed>>  $materials  each moulding's metres are added here (for stock)
-     * @return list<array{0: string, 1: string, 2: string, 3: string, 4: int}> key, label, measure, rate, cost
+     * @return list<array{0: string, 1: string, 2: string, 3: string, 4: int, 5: list<array<string, mixed>>}> key, label, measure, rate, cost, parts
      */
     private function frameRows(array $layers, array $dims, array &$materials = []): array
     {
@@ -379,13 +411,14 @@ class PricingEngine
         $row = function (string $key, string $label, Frame $f, string $base, float $baseM, int $mitres) use (&$rows, &$materials): void {
             $lengthM = $baseM + $mitres * $f->profile_width_mm / 1000;
             $waste = (float) $f->waste_percent;
-            $orderedM = $lengthM * (1 + $waste / 100);
+            $orderedM = round($lengthM * (1 + $waste / 100), 4);
             $materials[] = ['type' => 'frame', 'id' => $f->id, 'metres' => round($orderedM, 3)];
+            $framePart = self::part($orderedM, 'm', $f->price_per_m, 'of moulding', 'incl. corners'.($waste > 0 ? ' and '.$this->num($waste).'% extra for cutting' : ''));
             $rows[] = [$key, $label,
                 $base.' + mitres '.$mitres.' × '.$f->profile_width_mm.' mm = '.$this->m($lengthM)
                     .($waste > 0 ? ' + '.$this->num($waste).'% waste = '.$this->m($orderedM) : ''),
                 $this->money($f->price_per_m).'/m ('.$f->name.', '.$f->profile_width_mm.' mm profile)',
-                (int) round($orderedM * $f->price_per_m)];
+                $framePart['amount'], [$framePart]];
         };
 
         foreach ($layers as $i => $layer) {
@@ -433,6 +466,24 @@ class PricingEngine
         return $rows;
     }
 
+    /**
+     * One multiplication of a breakdown row: quantity × rate (× factor) = amount, in paise. The quantity is
+     * rounded to the 4 decimals shown, and the amount worked out from that, so the line is exact as read.
+     *
+     * @return array{qty: float, unit: string, what: ?string, rate: int, factor: ?float, factor_label: ?string, note: ?string, amount: int}
+     */
+    public static function part(float $qty, string $unit, int $rate, ?string $what = null, ?string $note = null, float $factor = 1.0, ?string $factorLabel = null): array
+    {
+        $qty = round($qty, 4);
+        $factor = round($factor, 4);
+
+        return [
+            'qty' => $qty, 'unit' => $unit, 'what' => $what, 'rate' => $rate,
+            'factor' => $factor !== 1.0 ? $factor : null, 'factor_label' => $factor !== 1.0 ? $factorLabel : null,
+            'note' => $note, 'amount' => (int) round($qty * $rate * $factor),
+        ];
+    }
+
     /** Has the artwork master any price of its own (a listed size or a price per m²)? */
     private function hasOwnPrice(Artwork $artwork): bool
     {
@@ -449,16 +500,18 @@ class PricingEngine
         $artist = $artwork->artist;
         $fee = (int) ($artist?->fee_per_m2 ?? 0);
         if ($fee === 0) {
-            return [0, $imageSize, $artist ? "No price on the artwork and no fee set for {$artist->name}" : 'No price on the artwork and no artist'];
+            return [0, $imageSize, $artist ? "No price on the artwork and no fee set for {$artist->name}" : 'No price on the artwork and no artist', []];
         }
 
-        return [(int) round($areaM2 * $fee * $factor), $imageSize, $this->money($fee)."/m² (artist fee: {$artist->name})".$factorText];
+        $parts = [self::part($areaM2, 'm²', $fee, null, 'artist fee: '.$artist->name, $factor)];
+
+        return [(int) $parts[0]['amount'], $imageSize, $this->money($fee)."/m² (artist fee: {$artist->name})".$factorText, $parts];
     }
 
     /**
      * Catalog price: exact size price, else per m², else scaled from the nearest listed size.
      *
-     * @return array{0: int, 1: string, 2: string} amount, how it was measured, rate used
+     * @return array{0: int, 1: string, 2: string, 3: list<array<string, mixed>>} amount, how it was measured, rate used, parts
      */
     private function catalogPrice(Artwork $artwork, int $w, int $h, float $factor, string $factorText): array
     {
@@ -467,11 +520,15 @@ class PricingEngine
 
         $exact = $artwork->sizePrices->first(fn ($p) => ($p->width_mm === $w && $p->height_mm === $h) || ($p->width_mm === $h && $p->height_mm === $w));
         if ($exact) {
-            return [(int) $exact->price, $size.' (listed size)', 'Listed price '.$this->money((int) $exact->price).' for this size (artwork master)'];
+            return [(int) $exact->price, $size.' (listed size)', 'Listed price '.$this->money((int) $exact->price).' for this size (artwork master)',
+                [self::part(1, 'piece', (int) $exact->price, 'at the listed price for '.$size)]];
         }
 
-        $perM2 = fn (): array => [(int) round($area * $artwork->price_per_m2 * $factor), $size.' = '.$this->m2($area),
-            $this->money((int) $artwork->price_per_m2).'/m² (artwork master)'.$factorText];
+        $perM2 = function () use ($area, $artwork, $factor, $size, $factorText): array {
+            $parts = [self::part($area, 'm²', (int) $artwork->price_per_m2, null, $size, $factor)];
+
+            return [(int) $parts[0]['amount'], $size.' = '.$this->m2($area), $this->money((int) $artwork->price_per_m2).'/m² (artwork master)'.$factorText, $parts];
+        };
 
         if ($artwork->pricing_model === ArtworkPricingModel::PerSquareMetre && $artwork->price_per_m2) {
             return $perM2();
@@ -481,12 +538,16 @@ class PricingEngine
         if ($nearest) {
             $nearestArea = $nearest->width_mm * $nearest->height_mm / 1_000_000;
 
-            return [(int) round($nearest->price * ($w * $h) / ($nearest->width_mm * $nearest->height_mm)),
+            $ratio = round($area / $nearestArea, 4);
+            $parts = [self::part($ratio, '×', (int) $nearest->price, null,
+                'your '.$this->m2($area).' ÷ listed '.$this->size($nearest->width_mm, $nearest->height_mm).' ('.$this->m2($nearestArea).')')];
+
+            return [(int) $parts[0]['amount'],
                 $size.' = '.$this->m2($area).', scaled by area from listed '.$this->size($nearest->width_mm, $nearest->height_mm).' ('.$this->m2($nearestArea).')',
-                'Listed '.$this->money((int) $nearest->price).' for that size × '.$this->num($area / $nearestArea, 3)];
+                'Listed '.$this->money((int) $nearest->price).' for that size × '.$this->num($ratio, 4), $parts];
         }
 
-        return $artwork->price_per_m2 ? $perM2() : [0, $size, 'No price on the artwork master'];
+        return $artwork->price_per_m2 ? $perM2() : [0, $size, 'No price on the artwork master', []];
     }
 
     public function quantityDiscount(int $quantity): float

@@ -215,14 +215,8 @@ function stepOfField(key: string): number {
                                                         (change)="setBrief('style', $any($event.target).value)"
                                                     >
                                                         <option value="">No preference</option>
-                                                        @for (c of options().categories; track c) {
-                                                            <option [value]="c" [selected]="d().brief.style === c">
-                                                                @if (c.includes(' › ')) {
-                                                                    &nbsp;&nbsp;↳ {{ c.split(' › ')[1] }}
-                                                                } @else {
-                                                                    {{ c }}
-                                                                }
-                                                            </option>
+                                                        @for (c of creationStyles; track c) {
+                                                            <option [value]="c" [selected]="d().brief.style === c">{{ c }}</option>
                                                         }
                                                     </select>
                                                 </div>
@@ -234,6 +228,7 @@ function stepOfField(key: string): number {
                                                         [value]="d().brief.mood.join(', ')"
                                                         (blur)="setMood($any($event.target).value)"
                                                     />
+                                                    <input-error [message]="errorUnder('brief.mood')" />
                                                 </div>
                                             </div>
                                             <div class="grid gap-1.5">
@@ -243,6 +238,7 @@ function stepOfField(key: string): number {
                                                     [wall]="d().wall_colour"
                                                     (changed)="setBrief('palette', $event)"
                                                 />
+                                                <input-error [message]="errorUnder('brief.palette')" />
                                             </div>
                                             <div class="grid gap-1.5">
                                                 <label ui-label>Where will it be displayed?</label>
@@ -264,7 +260,7 @@ function stepOfField(key: string): number {
                                                     (removeAdded)="form.set('references', without(d().references, $event))"
                                                     (removeExisting)="form.set('remove_media', [...d().remove_media, $event])"
                                                 />
-                                                <input-error [message]="form.error('references')" />
+                                                <input-error [message]="errorUnder('references')" />
                                             </div>
                                         </section>
                                     }
@@ -397,10 +393,17 @@ function stepOfField(key: string): number {
                                     <h3 class="text-base font-semibold">Frame</h3>
                                     <p class="text-muted-foreground -mt-1 text-xs">
                                         Want more than one frame? Pick a frame, then scroll down: <strong>Split this frame</strong> uses two mouldings
-                                        (top &amp; bottom / sides, or top half / bottom half), and <strong>+ Add a frame around</strong> stacks up to 3.
+                                        (top &amp; bottom / sides, or top half / bottom half), and <strong>+ Add a frame around</strong> stacks up to
+                                        3.
                                     </p>
                                     <div class="grid gap-1.5">
-                                        <frame-tiles [frames]="frames()" [selected]="d().frame_id" [imageUrl]="previewImage()" [ratio]="pictureW() / pictureH()" (picked)="setFrame($event, false)">
+                                        <frame-tiles
+                                            [frames]="frames()"
+                                            [selected]="d().frame_id"
+                                            [imageUrl]="previewImage()"
+                                            [ratio]="pictureW() / pictureH()"
+                                            (picked)="setFrame($event, false)"
+                                        >
                                             <button
                                                 type="button"
                                                 [class]="tile(!d().frame_id && !d().frame_advice_requested)"
@@ -409,7 +412,11 @@ function stepOfField(key: string): number {
                                                 <span class="flex h-11 items-center justify-center">
                                                     <span
                                                         class="block h-10 w-7 rounded-sm bg-cover bg-center"
-                                                        [style.background-image]="previewImage() ? 'url(' + previewImage() + ')' : 'linear-gradient(135deg, #f6d365, #a1c4fd)'"
+                                                        [style.background-image]="
+                                                            previewImage()
+                                                                ? 'url(' + previewImage() + ')'
+                                                                : 'linear-gradient(135deg, #f6d365, #a1c4fd)'
+                                                        "
                                                     ></span>
                                                 </span>
                                                 <span class="text-xs leading-tight font-medium">No frame</span>
@@ -448,11 +455,20 @@ function stepOfField(key: string): number {
                                                         }
                                                     </div>
                                                     @if (i > 0) {
-                                                        <frame-tiles [frames]="framesFor(i)" [selected]="layer.frame_id" [imageUrl]="previewImage()" [ratio]="pictureW() / pictureH()" (picked)="setLayerFrame(i, $event)" />
+                                                        <frame-tiles
+                                                            [frames]="framesFor(i)"
+                                                            [selected]="layer.frame_id"
+                                                            [imageUrl]="previewImage()"
+                                                            [ratio]="pictureW() / pictureH()"
+                                                            (picked)="setLayerFrame(i, $event)"
+                                                        />
                                                     } @else {
                                                         <p class="text-muted-foreground text-xs">{{ frameName(layer.frame_id) }}, chosen above.</p>
                                                     }
-                                                    <label class="flex items-center gap-2 text-sm" [class.opacity-50]="!layer.split && !framesExcept(layer.frame_id, i).length">
+                                                    <label
+                                                        class="flex items-center gap-2 text-sm"
+                                                        [class.opacity-50]="!layer.split && !framesExcept(layer.frame_id, i).length"
+                                                    >
                                                         <input
                                                             type="checkbox"
                                                             class="accent-primary size-4"
@@ -465,7 +481,11 @@ function stepOfField(key: string): number {
                                                     @if (layer.split) {
                                                         <div class="grid grid-cols-2 gap-2">
                                                             @for (m of splitModes; track m.value) {
-                                                                <button type="button" [class]="tile(layer.split.mode === m.value)" (click)="setSplitMode(i, m.value)">
+                                                                <button
+                                                                    type="button"
+                                                                    [class]="tile(layer.split.mode === m.value)"
+                                                                    (click)="setSplitMode(i, m.value)"
+                                                                >
                                                                     <span class="text-xs leading-tight font-medium">{{ m.label }}</span>
                                                                     <span class="text-muted-foreground text-[11px]">{{ m.hint }}</span>
                                                                 </button>
@@ -474,12 +494,20 @@ function stepOfField(key: string): number {
                                                         <p class="text-muted-foreground text-xs">
                                                             {{ layer.split.mode === 'halves' ? 'Bottom half' : 'Left & right sides' }} in:
                                                         </p>
-                                                        <frame-tiles [frames]="framesExcept(layer.frame_id, i)" [selected]="layer.split.frame_id" [imageUrl]="previewImage()" [ratio]="pictureW() / pictureH()" (picked)="setSplitFrame(i, $event)" />
+                                                        <frame-tiles
+                                                            [frames]="framesExcept(layer.frame_id, i)"
+                                                            [selected]="layer.split.frame_id"
+                                                            [imageUrl]="previewImage()"
+                                                            [ratio]="pictureW() / pictureH()"
+                                                            (picked)="setSplitFrame(i, $event)"
+                                                        />
                                                     }
                                                 </div>
                                             }
                                             @if (d().frame_layers.length < maxLayers) {
-                                                <button ui-button type="button" variant="outline" size="sm" (click)="addLayer()">+ Add a frame around</button>
+                                                <button ui-button type="button" variant="outline" size="sm" (click)="addLayer()">
+                                                    + Add a frame around
+                                                </button>
                                             }
                                         </div>
                                     }
@@ -490,7 +518,10 @@ function stepOfField(key: string): number {
                                         </p>
                                     }
                                     @if (matsAllowed() && !unframed()) {
-                                        <details class="group rounded-lg border" [open]="!!d().mat_id || !!form.error('mat_id') || !!form.error('mat_border_mm')">
+                                        <details
+                                            class="group rounded-lg border"
+                                            [open]="!!d().mat_id || !!form.error('mat_id') || !!form.error('mat_border_mm')"
+                                        >
                                             <summary [class]="disclosure">
                                                 <span class="font-medium">Mat</span>
                                                 <span class="text-muted-foreground truncate text-xs">{{ matSummary() }}</span>
@@ -542,21 +573,21 @@ function stepOfField(key: string): number {
                                     }
 
                                     @if (!unframed()) {
-                                    <details class="group rounded-lg border" [open]="!!form.error('glazing_id')">
-                                        <summary [class]="disclosure">
-                                            <span class="font-medium">Glass</span>
-                                            <span class="text-muted-foreground truncate text-xs">{{ glazingSummary() }}</span>
-                                        </summary>
-                                        <div class="grid gap-1.5 border-t p-3">
-                                            <select ui-select aria-label="Glass" (change)="setId('glazing_id', $any($event.target).value)">
-                                                <option value="" [selected]="!d().glazing_id">Not sure — advise me</option>
-                                                @for (g of glazings(); track g.id) {
-                                                    <option [value]="g.id" [selected]="d().glazing_id === g.id">{{ g.name }}</option>
-                                                }
-                                            </select>
-                                            <input-error [message]="form.error('glazing_id')" />
-                                        </div>
-                                    </details>
+                                        <details class="group rounded-lg border" [open]="!!form.error('glazing_id')">
+                                            <summary [class]="disclosure">
+                                                <span class="font-medium">Glass</span>
+                                                <span class="text-muted-foreground truncate text-xs">{{ glazingSummary() }}</span>
+                                            </summary>
+                                            <div class="grid gap-1.5 border-t p-3">
+                                                <select ui-select aria-label="Glass" (change)="setId('glazing_id', $any($event.target).value)">
+                                                    <option value="" [selected]="!d().glazing_id">Not sure — advise me</option>
+                                                    @for (g of glazings(); track g.id) {
+                                                        <option [value]="g.id" [selected]="d().glazing_id === g.id">{{ g.name }}</option>
+                                                    }
+                                                </select>
+                                                <input-error [message]="form.error('glazing_id')" />
+                                            </div>
+                                        </details>
                                     }
                                     @if (finishings().length > 0) {
                                         <details class="group rounded-lg border">
@@ -613,9 +644,10 @@ function stepOfField(key: string): number {
                                                     (click)="goTo(r.step)"
                                                 >
                                                     <span class="text-muted-foreground w-20 shrink-0 text-xs">{{ r.label }}</span>
-                                                    <span [class]="'min-w-0 flex-1 truncate ' + (r.missing ? 'text-amber-700 dark:text-amber-300' : '')">{{
-                                                        r.value
-                                                    }}</span>
+                                                    <span
+                                                        [class]="'min-w-0 flex-1 truncate ' + (r.missing ? 'text-amber-700 dark:text-amber-300' : '')"
+                                                        >{{ r.value }}</span
+                                                    >
                                                     <span class="text-muted-foreground text-xs">Edit</span>
                                                 </button>
                                             </li>
@@ -725,8 +757,12 @@ function stepOfField(key: string): number {
                         <div class="min-w-0">
                             <price-estimate-box [inline]="true" [estimate]="live.estimate()" [loading]="live.loading()" />
                             @if (errorCount() > 0) {
-                                <p class="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
-                                    Please check the {{ errorCount() === 1 ? 'highlighted field' : errorCount() + ' highlighted fields' }}.
+                                <p class="mt-1 text-xs font-medium text-red-600 dark:text-red-400" data-test="editor-errors">
+                                    {{
+                                        errorCount() === 1
+                                            ? errorMessages()[0]
+                                            : 'Please fix ' + errorCount() + ' things: ' + errorMessages().join(' · ')
+                                    }}
                                 </p>
                             }
                         </div>
@@ -872,7 +908,9 @@ export class LineEditor {
         const d = this.d();
         const b = this.hasMat() ? this.matBorder() : 0;
         const bottom = this.hasMat() ? (this.parts().mat?.bottom_weight_mm ?? 0) : 0;
-        const inside = this.parts().layers.slice(0, i).reduce((sum, l) => sum + layerWidth(l), 0);
+        const inside = this.parts()
+            .layers.slice(0, i)
+            .reduce((sum, l) => sum + layerWidth(l), 0);
         // The inner layer's preview width already includes the rebate gap; the inner frame itself needs it too.
         const add = 2 * (b + inside + (i === 0 ? (this.options().rebate_allowance_mm ?? 0) : 0));
         const used = new Set([d.frame_id, ...d.frame_layers.flatMap((l) => [l.frame_id, l.split?.frame_id])]);
@@ -935,10 +973,30 @@ export class LineEditor {
         if (d.glazing_id && !this.glazings().some((g) => g.id === d.glazing_id))
             w.push('The chosen glazing is not available for this size or surface.');
         if (d.mat_id && !this.matsAllowed()) w.push(`${s?.name} cannot have a mat.`);
-        if (s?.requires_frame && !d.frame_id && !d.frame_advice_requested && this.visited().has(4)) w.push(`${s.name} needs a frame — pick one or ask for our advice.`);
+        if (s?.requires_frame && !d.frame_id && !d.frame_advice_requested && this.visited().has(4))
+            w.push(`${s.name} needs a frame — pick one or ask for our advice.`);
         return w;
     });
     protected errorCount = computed(() => Object.keys(this.form.errors()).length);
+    /** The board we put behind the picture in the frame (same rule as the server's BackingBoard::for). */
+    protected backingSummary = computed(() => {
+        const d = this.d();
+        if (this.unframed()) return '';
+        const frameOnly = d.source_type === 'own_artwork' && d.own.service !== 'reproduce_and_frame';
+        const board = frameOnly
+            ? this.options().default_backing_board
+            : this.options().substrates.find((s) => s.id === d.substrate_id)?.backing_board;
+        return board ? 'Backing: ' + board : '';
+    });
+    /** The server's messages, each once: shown in the footer so no error is ever hidden. */
+    protected errorMessages = computed(() => [...new Set(Object.values(this.form.errors() as Record<string, string>).filter(Boolean))]);
+
+    /** The first error on a field or any part of it (e.g. "references.0" for the first image). */
+    errorUnder(field: string): string | undefined {
+        const errors = this.form.errors() as Record<string, string | undefined>;
+        const key = Object.keys(errors).find((k) => k === field || k.startsWith(field + '.'));
+        return key ? errors[key] : undefined;
+    }
     /** No frame and no frame advice: glass and a mat are not offered (nor charged). */
     protected unframed = computed(() => !this.d().frame_id && !this.d().frame_advice_requested);
 
@@ -957,7 +1015,11 @@ export class LineEditor {
         const turned = d.source_type === 'catalog' && ((d.image_rotation ?? 0) / 90) % 2 === 1 ? ' · sides swapped' : '';
         const name = (list: { id: number; name: string }[], id: number | null, fallback: string) => list.find((x) => x.id === id)?.name ?? fallback;
         const frame = d.frame_id ? this.layersSummary() : d.frame_advice_requested ? 'Advise me' : 'No frame';
-        const extras = this.unframed() ? '' : [d.mat_id && this.matsAllowed() ? 'Mat ' + this.matSummary() : '', this.glazingSummary()].filter(Boolean).join(' · ');
+        const extras = this.unframed()
+            ? ''
+            : [d.mat_id && this.matsAllowed() ? 'Mat ' + this.matSummary() : '', this.glazingSummary(), this.backingSummary()]
+                  .filter(Boolean)
+                  .join(' · ');
         const steps = this.steps();
         return [
             { step: 1, label: 'Artwork', value: artwork || 'Not chosen yet', missing: !steps[0].done },
@@ -970,7 +1032,11 @@ export class LineEditor {
             {
                 step: 3,
                 label: 'Materials',
-                value: [name(o.quality_tiers, d.quality_tier_id, ''), name(o.mediums, d.medium_id, 'Medium: advise me'), name(o.substrates, d.substrate_id, 'Surface: advise me')]
+                value: [
+                    name(o.quality_tiers, d.quality_tier_id, ''),
+                    name(o.mediums, d.medium_id, 'Medium: advise me'),
+                    name(o.substrates, d.substrate_id, 'Surface: advise me'),
+                ]
                     .filter(Boolean)
                     .join(' · '),
                 missing: false,
@@ -992,7 +1058,13 @@ export class LineEditor {
     protected confirmClose = (): boolean => {
         if (this.form.processing() || this.serialise() === this.snapshot) return true;
         void this.confirm
-            .ask({ title: 'Discard your changes?', message: 'The changes to this artwork are not saved yet.', confirm: 'Discard', cancel: 'Keep editing', destructive: true })
+            .ask({
+                title: 'Discard your changes?',
+                message: 'The changes to this artwork are not saved yet.',
+                confirm: 'Discard',
+                cancel: 'Keep editing',
+                destructive: true,
+            })
             .then((ok) => {
                 if (!ok) return;
                 this.snapshot = this.serialise();
@@ -1045,7 +1117,9 @@ export class LineEditor {
     // With "outer size", the picture is what's left inside the mat and frame.
     /** A mat is drawn, sized and sent only with a frame (or frame advice), on a surface that allows one. */
     protected hasMat = computed(() => !!this.d().mat_id && this.matsAllowed() && !this.unframed());
-    private surround = computed(() => 2 * (framesWidth(this.parts().frame, this.parts().layers) + (this.hasMat() ? (this.parts().mat?.border_mm ?? 0) : 0)));
+    private surround = computed(
+        () => 2 * (framesWidth(this.parts().frame, this.parts().layers) + (this.hasMat() ? (this.parts().mat?.border_mm ?? 0) : 0)),
+    );
     protected pictureW = computed(() =>
         this.d().size_reference === 'outer' ? Math.max(50, this.d().width_mm - this.surround()) : this.d().width_mm,
     );
@@ -1237,6 +1311,25 @@ export class LineEditor {
 
     setBrief<K extends keyof LineForm['brief']>(key: K, value: LineForm['brief'][K]): void {
         this.form.update((d) => ({ ...d, brief: { ...d.brief, [key]: value } }));
+        if (key === 'style') this.matchMediumToStyle(String(value ?? ''));
+    }
+
+    /** How a new creation is made: painted by our artist, or printed by machine. */
+    protected readonly creationStyles = ['Hand painting', 'Machine print'];
+
+    /**
+     * Hand painting → a hand-painted medium (the artist's fee covers the painting: no ink or machine cost);
+     * Machine print → a machine medium. Prefers one that suits the chosen surface.
+     */
+    private matchMediumToStyle(style: string): void {
+        const method = style === 'Hand painting' ? 'hand_painted' : style === 'Machine print' ? 'machine' : null;
+        if (!method) return;
+        const d = this.d();
+        const current = this.options().mediums.find((m) => m.id === d.medium_id);
+        if (current?.method === method) return;
+        const candidates = this.options().mediums.filter((m) => m.method === method);
+        const pick = candidates.find((m) => d.substrate_id && m.substrate_ids.includes(d.substrate_id)) ?? candidates[0];
+        if (pick) this.form.set('medium_id', pick.id);
     }
 
     setMood(text: string): void {
@@ -1256,6 +1349,8 @@ export class LineEditor {
      */
     chooseSource(value: LineForm['source_type']): void {
         this.form.set('source_type', value);
+        // "We paint something new for you": a new creation starts hand-painted (the customer can pick machine print).
+        if (value === 'custom_creation' && !this.d().brief.style) this.setBrief('style', 'Hand painting');
     }
 
     setOwn(key: 'service' | 'condition_notes', value: string): void {
@@ -1276,7 +1371,10 @@ export class LineEditor {
             frame_id: id,
             // The picker above is the inner frame: frames around it (and its split) stay; no frame / advice clears them all.
             frame_layers: id
-                ? [{ frame_id: id, split: d.frame_layers[0]?.split && d.frame_layers[0].split.frame_id !== id ? d.frame_layers[0].split : null }, ...d.frame_layers.slice(1)]
+                ? [
+                      { frame_id: id, split: d.frame_layers[0]?.split && d.frame_layers[0].split.frame_id !== id ? d.frame_layers[0].split : null },
+                      ...d.frame_layers.slice(1),
+                  ]
                 : [],
             frame_advice_requested: advice,
             // Without a frame there is no glass or mat; picking a frame again brings the tier's glass back.
@@ -1307,7 +1405,9 @@ export class LineEditor {
         const main = layers.map((l, i) => this.frameName(l.frame_id) + (i > 0 ? ' around' : '')).join(' + ');
         const splits = layers.flatMap((l, i) =>
             l.split
-                ? [`Frame ${i + 1} split: ${l.split.mode === 'halves' ? 'top half / bottom half' : 'top & bottom / sides'} ${this.frameName(l.split.frame_id)}`]
+                ? [
+                      `Frame ${i + 1} split: ${l.split.mode === 'halves' ? 'top half / bottom half' : 'top & bottom / sides'} ${this.frameName(l.split.frame_id)}`,
+                  ]
                 : [],
         );
         return [main, ...splits].join(' · ');
@@ -1344,7 +1444,9 @@ export class LineEditor {
 
     setLayerFrame(i: number, id: number): void {
         // Picking the split's moulding as the layer's own frame drops the split (it would be one moulding).
-        this.setLayers((layers) => layers.map((l, j) => (j === i ? { ...l, frame_id: id, split: l.split && l.split.frame_id !== id ? l.split : null } : l)));
+        this.setLayers((layers) =>
+            layers.map((l, j) => (j === i ? { ...l, frame_id: id, split: l.split && l.split.frame_id !== id ? l.split : null } : l)),
+        );
     }
 
     /** The frames a split can use: any that fits except the moulding being split. */
@@ -1358,7 +1460,9 @@ export class LineEditor {
         const other = layer ? this.framesExcept(layer.frame_id, i)[0]?.id : undefined;
         if (on && !other) return;
         this.setLayers((layers) =>
-            layers.map((l, j) => (j === i ? { ...l, split: on && other ? { frame_id: other, mode: 'top_bottom_sides' as FrameSplitMode } : null } : l)),
+            layers.map((l, j) =>
+                j === i ? { ...l, split: on && other ? { frame_id: other, mode: 'top_bottom_sides' as FrameSplitMode } : null } : l,
+            ),
         );
     }
 

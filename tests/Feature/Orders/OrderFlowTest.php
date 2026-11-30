@@ -13,6 +13,8 @@ use App\Filament\Resources\Catalog\Mediums\MediumResource;
 use App\Filament\Resources\Catalog\Mediums\Pages\ManageMediums;
 use App\Filament\Resources\Catalog\Paints\Pages\ManagePaints;
 use App\Filament\Resources\Catalog\Paints\PaintResource;
+use App\Filament\Resources\Framing\BackingBoards\BackingBoardResource;
+use App\Filament\Resources\Sales\Enquiries\EnquiryResource;
 use App\Filament\Resources\Sales\Enquiries\Pages\ViewEnquiry;
 use App\Filament\Resources\Sales\Orders\Pages\ListOrders;
 use App\Filament\Resources\Sales\Orders\Pages\ViewOrder;
@@ -21,6 +23,7 @@ use App\Filament\Resources\Sales\Orders\Widgets\OrderMoneyOverview;
 use App\Filament\Resources\Sales\Payments\Pages\ListPayments;
 use App\Filament\Resources\Sales\Quotes\Pages\EditQuote;
 use App\Models\Artwork;
+use App\Models\BackingBoard;
 use App\Models\Customer;
 use App\Models\Frame;
 use App\Models\Medium;
@@ -654,4 +657,30 @@ test('a machine-made order takes its ink out of stock in ml; the admin shows pai
     Livewire::test(ManagePaints::class)->searchTable('Giclée ink – Cyan')->assertSee('Giclée ink – Cyan')->assertSee('Giclée print · 2 ml/m²');
     $this->get(MediumResource::getUrl('index'))->assertOk();
     Livewire::test(ManageMediums::class)->assertSee('Machine')->assertSee('₹400.00 + ₹150.00');
+});
+
+test('a framed paper print gets its backing board: shown on the enquiry and quote, costed, and taken from stock in sheets', function () {
+    // The test line: 600 × 400 mm print on fine-art paper in an oak frame → foam board behind it.
+    $foam = BackingBoard::where('name', 'Foam board 5 mm')->firstOrFail();
+    $foam->stockItem->countAs(10);
+
+    $quote = approvedQuoteFor($this->customer, $this->admin);
+    $line = $quote->lines()->firstOrFail();
+    expect($line->spec)->toContain('Backing: Foam board 5 mm')
+        ->and(collect($line->breakdown['components'])->firstWhere('key', 'backing')['label'])->toBe('Backing board: Foam board 5 mm')
+        ->and($line->unit_cost)->toBe(QuoteBuilder::costOf($line->breakdown)); // its cost is part of ours
+
+    // The customer sees it on their artwork; staff on the enquiry.
+    $this->actingAs($this->customer->user)->get(route('portal.enquiries.show', $quote->enquiry_id))
+        ->assertInertia(fn ($p) => $p->where('enquiry.lines.0.labels.backing', 'Foam board 5 mm'));
+    $this->actingAs($this->admin)->get(EnquiryResource::getUrl('view', ['record' => $quote->enquiry_id]))
+        ->assertOk()->assertSee('Backing board')->assertSee('Foam board 5 mm');
+
+    // Ordering takes one sheet (one 1016 × 1524 mm sheet holds this piece); cancelling gives it back.
+    $order = app(OrderService::class)->place($quote, $this->customer->user);
+    expect($foam->stockItem->fresh()->quantity)->toBe(9.0);
+    app(OrderService::class)->setStatus($order, OrderStatus::Cancelled, $this->admin);
+    expect($foam->stockItem->fresh()->quantity)->toBe(10.0);
+
+    $this->get(BackingBoardResource::getUrl('index'))->assertOk()->assertSee('MDF 3 mm')->assertSee('Fine-art paper 310 gsm');
 });

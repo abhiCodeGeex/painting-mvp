@@ -1481,7 +1481,7 @@ export class Room360 implements OnDestroy {
             tooBig
                 ? 'Your artwork is larger than the free space on this wall — try a bigger room, such as the Hotel lobby.'
                 : failed
-                  ? 'The artwork image could not be loaded — please reload the page.'
+                  ? 'This image can’t be shown in the preview. Try a JPG or PNG.'
                   : '',
         );
         this.pieceGroups.clear();
@@ -1604,7 +1604,7 @@ export class Room360 implements OnDestroy {
                 this.pendingPictures.delete(url);
                 if (this.destroyed) return;
                 this.failedPictures.add(url);
-                this.notice.set('The artwork image could not be loaded — please reload the page.');
+                this.notice.set('This image can’t be shown in the preview. Try a JPG or PNG.');
                 this.pictureVersion.update((v) => v + 1);
             },
         );

@@ -6,6 +6,7 @@ use App\Filament\Resources\Inventory\StockMovements\Pages\ListStockMovements;
 use App\Filament\Support\StockColumns;
 use App\Models\Frame;
 use App\Models\Mat;
+use App\Models\ReadyPiece;
 use App\Models\StockItem;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -131,6 +132,13 @@ class StockMovementResource extends Resource
             array_keys(StockItem::TYPES),
             function (Builder $item, string $type) use ($term): void {
                 $item->where(function (Builder $q) use ($type, $term): void {
+                    // A ready-made piece has no name of its own: its code and its painting's title.
+                    if ($type === ReadyPiece::class) {
+                        $q->whereRaw('LOWER(code) LIKE ?', [$term])
+                            ->orWhereHas('artwork', fn (Builder $a) => $a->whereRaw('LOWER(title) LIKE ?', [$term]));
+
+                        return;
+                    }
                     $q->whereRaw('LOWER(name) LIKE ?', [$term]);
                     if (in_array($type, [Frame::class, Mat::class], true)) {
                         $q->orWhereRaw('LOWER(code) LIKE ?', [$term]);

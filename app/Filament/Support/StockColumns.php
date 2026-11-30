@@ -4,15 +4,19 @@ namespace App\Filament\Support;
 
 use App\Enums\StockStatus;
 use App\Filament\Resources\Catalog\Paints\PaintResource;
+use App\Filament\Resources\Catalog\ReadyPieces\ReadyPieceResource;
 use App\Filament\Resources\Catalog\Substrates\SubstrateResource;
+use App\Filament\Resources\Framing\BackingBoards\BackingBoardResource;
 use App\Filament\Resources\Framing\Frames\FrameResource;
 use App\Filament\Resources\Framing\Glazings\GlazingResource;
 use App\Filament\Resources\Framing\Mats\MatResource;
 use App\Filament\Resources\Inventory\StockMovements\StockMovementResource;
+use App\Models\BackingBoard;
 use App\Models\Frame;
 use App\Models\Glazing;
 use App\Models\Mat;
 use App\Models\Paint;
+use App\Models\ReadyPiece;
 use App\Models\StockItem;
 use App\Models\Substrate;
 use Filament\Actions\Action;
@@ -50,6 +54,8 @@ class StockColumns
         Glazing::class => GlazingResource::class,
         Substrate::class => SubstrateResource::class,
         Paint::class => PaintResource::class,
+        BackingBoard::class => BackingBoardResource::class,
+        ReadyPiece::class => ReadyPieceResource::class,
     ];
 
     /**
@@ -99,6 +105,10 @@ class StockColumns
                     ? $status->getIcon()
                     : null)
                 ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(self::stockSubquery($query, 'quantity'), $direction))
+                // Under the amount: the level that triggers the low-stock alert.
+                ->description(fn (Model $record): ?string => ($stock = self::stockOf($record))
+                    ? 'Alert below '.StockItem::formatQuantity($stock->low_stock_threshold, $stock->unit)
+                    : null)
                 ->alignEnd()
                 ->placeholder('—')
                 ->visible(fn (): bool => self::canView()),

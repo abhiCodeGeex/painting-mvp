@@ -71,6 +71,7 @@
                 @endif
                 {!! $row('Mat', $line->mat ? $line->mat->name.' — '.($line->mat_border_mm ?? $line->mat->default_border_mm).' mm border' : null) !!}
                 {!! $row('Glazing', $line->glazing?->name) !!}
+                {!! $row('Backing board', $line->backingBoard()?->name) !!}
                 {!! $row('Finishing', $line->finishings->pluck('name')->implode(', ')) !!}
                 {!! $row('Placement', $line->placement) !!}
                 {!! $row('Wall', $line->wall_width_mm ? round($line->wall_width_mm / 10).' × '.round(($line->wall_height_mm ?? 0) / 10).' cm' : null) !!}

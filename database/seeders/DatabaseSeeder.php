@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
                 DemoCatalogSeeder::class,
                 MuseumArtworkSeeder::class,
                 ArtistFeeSeeder::class,
+                ReadyPieceSeeder::class,
                 DemoEnquirySeeder::class,
                 DemoStockSeeder::class,
             ]);

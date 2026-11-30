@@ -190,6 +190,12 @@ class EnquiryLine extends Model implements HasMedia
      * The customer's own piece, framed as it is: nothing is printed, so there is no print medium.
      * Anything but "reproduce & frame" counts, as in pricing (PricingEngine prices it as framing only).
      */
+    /** The board we put behind this piece when framed (see BackingBoard::for). */
+    public function backingBoard(): ?BackingBoard
+    {
+        return BackingBoard::for($this->substrate, (bool) ($this->frame_id || $this->frame_advice_requested), $this->isFrameOnly());
+    }
+
     public function isFrameOnly(): bool
     {
         return $this->source_type === LineSource::OwnArtwork

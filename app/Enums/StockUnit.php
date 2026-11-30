@@ -17,6 +17,7 @@ enum StockUnit: string implements HasLabel
     case Roll = 'roll';
     case SquareMetre = 'm2';
     case Millilitre = 'ml';
+    case Piece = 'piece';
 
     public function getLabel(): string
     {
@@ -26,6 +27,7 @@ enum StockUnit: string implements HasLabel
             self::Roll => 'rolls',
             self::SquareMetre => 'm²',
             self::Millilitre => 'ml',
+            self::Piece => 'pieces',
         };
     }
 

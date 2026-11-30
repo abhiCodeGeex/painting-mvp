@@ -6,8 +6,22 @@
     $costOf = fn (array $c): int => ($c['key'] ?? null) === 'artwork' ? (int) $c['sell'] : (int) $c['cost'];
     $cost = array_sum(array_map($costOf, $b['components'] ?? []));
 
-    // Whole rupees everywhere: the quote rounds to ₹1, and paise only add noise when reading.
-    $inr = fn (int $paise): string => '₹'.number_format(round($paise / 100));
+    // Exact money: whole rupees when there are no paise, otherwise to the paisa, so every sum adds up as read.
+    $inr = fn (int $paise): string => '₹'.($paise % 100 === 0 ? number_format(intdiv($paise, 100)) : number_format($paise / 100, 2));
+    // 0.3500 → 0.35, 2.8340 → 2.834
+    $qty = fn (float $n): string => rtrim(rtrim(number_format($n, 4, '.', ','), '0'), '.');
+    $per = fn (string $unit): string => match ($unit) {
+        'm²' => 'per m²', 'm' => 'per m', 'piece' => 'per piece', default => '',
+    };
+    // "0.35 m² × ₹800 per m²", "2.834 m of moulding × ₹380 per m", "1 piece × ₹80", "× 1.2 (Premium)"
+    $sum = function (array $p) use ($qty, $inr, $per): string {
+        $lhs = $p['unit'] === '×'
+            ? $inr((int) $p['rate']).' listed price × '.$qty((float) $p['qty'])
+            : $qty((float) $p['qty']).' '.($p['unit'] === 'piece' ? ((float) $p['qty'] === 1.0 ? 'piece' : 'pieces') : $p['unit'])
+                .($p['what'] ? ' '.$p['what'] : '').' × '.$inr((int) $p['rate']).($p['unit'] === 'piece' ? '' : ' '.$per($p['unit']));
+
+        return $lhs.($p['factor'] ? ' × '.$qty((float) $p['factor']).($p['factor_label'] ? ' ('.$p['factor_label'].')' : '') : '');
+    };
 
     // "₹850.00/m (Antique gold…, 40 mm profile)" → "₹850 per m"
     $rate = function (?string $text): string {
@@ -64,6 +78,10 @@
     .pb-item { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1px solid rgba(127, 127, 127, .15); }
     .pb-item:first-child { border-top: 0; padding-top: 0; }
     .pb-how { opacity: .6; font-size: .78rem; margin-top: .1rem; }
+    .pb-sum { display: flex; justify-content: space-between; gap: 1rem; font-size: .8rem; margin-top: .15rem; opacity: .75; font-variant-numeric: tabular-nums; }
+    .pb-sum span:last-child { white-space: nowrap; }
+    .pb-note { font-size: .72rem; opacity: .5; }
+    .pb-main { flex: 1; min-width: 0; }
     .pb-amt { white-space: nowrap; font-variant-numeric: tabular-nums; }
     .pb-total { font-weight: 600; border-top: 1px solid rgba(127, 127, 127, .35); }
     .pb-pending { padding: .5rem .75rem; margin-bottom: .75rem; border-radius: .5rem; background: rgba(245, 158, 11, .14); }
@@ -76,9 +94,19 @@
 
     @foreach ($b['components'] ?? [] as $c)
         <div class="pb-item">
-            <div>
+            <div class="pb-main">
                 <div>{{ $name($c) }}</div>
-                <div class="pb-how">{{ $how($c) }}</div>
+                @if (! empty($c['parts']))
+                    {{-- Each multiplication with its result; the row total is their sum. --}}
+                    @foreach ($c['parts'] as $p)
+                        <div class="pb-sum"><span>{{ $sum($p) }}</span><span>= {{ $inr((int) $p['amount']) }}</span></div>
+                        @if (! empty($p['note']))
+                            <div class="pb-note">{{ $p['note'] }}</div>
+                        @endif
+                    @endforeach
+                @else
+                    <div class="pb-how">{{ $how($c) }}</div>
+                @endif
             </div>
             <div class="pb-amt">{{ $inr($costOf($c)) }}</div>
         </div>

@@ -7,7 +7,7 @@ import { Icon } from '@/ui/icon';
 import { UiButton } from '@/ui/primitives';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { CheckCircle2, ChevronRight, ChevronsUpDown, Inbox, LayoutGrid, LogOut, MapPin, PanelLeft, Settings, X } from 'lucide';
+import { CheckCircle2, ChevronRight, ChevronsUpDown, Inbox, LayoutGrid, LogOut, MapPin, PanelLeft, Settings, Truck, X } from 'lucide';
 import { AppLogo } from './app-logo';
 
 const MOBILE_BREAKPOINT = 768;
@@ -19,6 +19,7 @@ const MENU_BUTTON =
 const NAV: NavItem[] = [
     { title: 'Dashboard', url: '/dashboard', icon: LayoutGrid },
     { title: 'My enquiries', url: '/enquiries', icon: Inbox },
+    { title: 'Ready to ship', url: '/shop', icon: Truck },
     { title: 'Addresses', url: '/settings/addresses', icon: MapPin },
 ];
 

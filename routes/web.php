@@ -7,6 +7,7 @@ use App\Http\Controllers\Portal\EnquiryMessageController;
 use App\Http\Controllers\Portal\EstimateController;
 use App\Http\Controllers\Portal\OrderController;
 use App\Http\Controllers\Portal\QuoteController;
+use App\Http\Controllers\Portal\ShopController;
 use App\Http\Controllers\PrivateMediaController;
 use App\Http\Controllers\Settings\AddressController;
 use Illuminate\Support\Facades\Route;
@@ -57,6 +58,12 @@ Route::middleware(['auth', 'verified', 'customer'])->group(function () {
         Route::post('enquiries/{enquiry}/addresses', [AddressController::class, 'storeForEnquiry'])->name('enquiries.addresses.store');
 
         Route::post('enquiries/{enquiry}/messages', [EnquiryMessageController::class, 'store'])->name('enquiries.messages.store');
+
+        // Ready to ship: finished pieces bought straight away.
+        Route::get('shop', [ShopController::class, 'index'])->name('shop.index');
+        Route::get('shop/{artwork}', [ShopController::class, 'show'])->name('shop.show');
+        Route::post('shop/pieces/{piece}/preview', [ShopController::class, 'preview'])->middleware('throttle:120,1')->name('shop.preview');
+        Route::post('shop/pieces/{piece}/buy', [ShopController::class, 'buy'])->name('shop.buy');
     });
 
     Route::get('settings/addresses', [AddressController::class, 'index'])->name('addresses.index');
