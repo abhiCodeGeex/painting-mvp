@@ -227,7 +227,13 @@ class PricingEngine
         // ---- cost -> selling price ----
         foreach ($components as &$row) {
             if ($row['marked_up']) {
-                $row['sell'] = (int) round($row['cost'] * $markup);
+                // Mark up each rate, so the customer sees quantity × selling rate = amount and the rows add up exactly.
+                $sellParts = self::markUpParts($row['parts'], $row['cost'], $markup);
+                $row['sell'] = $sellParts !== null ? (int) array_sum(array_column($sellParts, 'amount')) : (int) round($row['cost'] * $markup);
+                $row['sell_parts'] = $sellParts ?? [];
+            } else {
+                // Already a selling price: its sums are in selling rates.
+                $row['sell_parts'] = (int) array_sum(array_column($row['parts'], 'amount')) === $row['sell'] ? $row['parts'] : [];
             }
             $row['amount'] = $row['sell'];
         }
@@ -482,6 +488,25 @@ class PricingEngine
             'factor' => $factor !== 1.0 ? $factor : null, 'factor_label' => $factor !== 1.0 ? $factorLabel : null,
             'note' => $note, 'amount' => (int) round($qty * $rate * $factor),
         ];
+    }
+
+    /**
+     * The same sums at selling rates (each rate × markup, to the paisa), or null when the parts don't make up the cost.
+     *
+     * @param  list<array<string, mixed>>  $parts
+     * @return list<array<string, mixed>>|null
+     */
+    private static function markUpParts(array $parts, int $cost, float $markup): ?array
+    {
+        if ($parts === [] || (int) array_sum(array_column($parts, 'amount')) !== $cost) {
+            return null;
+        }
+
+        return array_map(function (array $p) use ($markup) {
+            $rate = (int) round($p['rate'] * $markup);
+
+            return [...$p, 'rate' => $rate, 'amount' => (int) round($p['qty'] * $rate * ($p['factor'] ?? 1.0))];
+        }, $parts);
     }
 
     /** Has the artwork master any price of its own (a listed size or a price per m²)? */

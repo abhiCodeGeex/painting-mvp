@@ -29,20 +29,20 @@ use UnitEnum;
 
 /**
  * Finished pieces ready to sell. Each is one painting in one fixed size, medium, surface and frame, with
- * its own price, cost to make, photos and stock in pieces. Customers see them under "Ready to ship"
+ * its own price, cost to make, photos and stock in pieces. Customers see them under "Products"
  * and buy them straight away.
  */
 class ReadyPieceResource extends MasterResource
 {
     protected static ?string $model = ReadyPiece::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTruck;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingBag;
 
     protected static string|UnitEnum|null $navigationGroup = AdminPanelProvider::GROUP_CATALOG;
 
-    protected static ?string $navigationLabel = 'Ready-made pieces';
+    protected static ?string $navigationLabel = 'Products';
 
-    protected static ?string $modelLabel = 'ready-made piece';
+    protected static ?string $modelLabel = 'product';
 
     protected static ?int $navigationSort = 40;
 

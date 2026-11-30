@@ -18,16 +18,16 @@ interface Painting {
     categories: string[];
 }
 
-/** "Ready to ship": paintings with finished pieces in stock. */
+/** "Products": paintings with finished pieces in stock. */
 @Component({
     imports: [InertiaHead, InertiaLink, AppLayout, Icon, UI],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <app-layout [breadcrumbs]="[{ title: 'Ready to ship', href: r('portal.shop.index') }]">
-            <inertia-head title="Ready to ship" />
+        <app-layout [breadcrumbs]="[{ title: 'Products', href: r('portal.shop.index') }]">
+            <inertia-head title="Products" />
             <div class="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
                 <div>
-                    <h1 class="text-2xl font-semibold tracking-tight">Ready to ship</h1>
+                    <h1 class="text-2xl font-semibold tracking-tight">Products</h1>
                     <p class="text-muted-foreground text-sm">Finished, framed pieces in stock. Choose one, place your order, and we dispatch it.</p>
                 </div>
 
@@ -49,7 +49,7 @@ interface Painting {
                 @if (props().paintings.length === 0) {
                     <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed p-12 text-center">
                         <svg [icon]="Truck" class="text-muted-foreground size-10" />
-                        <div class="font-medium">Nothing ready to ship right now</div>
+                        <div class="font-medium">No products available right now</div>
                         <p class="text-muted-foreground max-w-sm text-sm">Start an enquiry and we will make one for you.</p>
                     </div>
                 } @else {

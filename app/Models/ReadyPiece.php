@@ -94,7 +94,7 @@ class ReadyPiece extends Model implements HasMedia
     /** "Water Lilies · 62.4 × 60.4 cm" — how stock lists, alerts and history name it. */
     protected function name(): Attribute
     {
-        return Attribute::get(fn () => trim(($this->artwork?->title ?? 'Ready-made piece').' · '.$this->sizeLabel()));
+        return Attribute::get(fn () => trim(($this->artwork?->title ?? 'Product').' · '.$this->sizeLabel()));
     }
 
     public function sizeLabel(): string

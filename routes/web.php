@@ -59,7 +59,7 @@ Route::middleware(['auth', 'verified', 'customer'])->group(function () {
 
         Route::post('enquiries/{enquiry}/messages', [EnquiryMessageController::class, 'store'])->name('enquiries.messages.store');
 
-        // Ready to ship: finished pieces bought straight away.
+        // Products: finished pieces bought straight away.
         Route::get('shop', [ShopController::class, 'index'])->name('shop.index');
         Route::get('shop/{artwork}', [ShopController::class, 'show'])->name('shop.show');
         Route::post('shop/pieces/{piece}/preview', [ShopController::class, 'preview'])->middleware('throttle:120,1')->name('shop.preview');

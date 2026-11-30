@@ -1,5 +1,5 @@
 import { formatInr, formatInrRange } from '@/lib/units';
-import type { LineEstimate } from '@/types/portal';
+import type { EstimatePart, LineEstimate } from '@/types/portal';
 import { Icon } from '@/ui/icon';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, type Signal } from '@angular/core';
 import { ChevronDown, Info, LoaderCircle } from 'lucide';
@@ -165,37 +165,107 @@ export function liveEstimate(enquiryId: Signal<number>, payload: Signal<Record<s
 
                 @if (!invalid() && e(); as est) {
                     @if (open()) {
-                        <ul
+                        <div
+                            data-test="estimate-breakdown"
                             [class]="
                                 inline()
-                                    ? 'bg-popover text-popover-foreground absolute bottom-full left-0 z-20 mb-3 w-80 max-w-[calc(100vw-3rem)] space-y-1 rounded-lg border p-3 text-xs shadow-lg'
-                                    : 'mt-2 space-y-1 border-t pt-2 text-xs'
+                                    ? 'bg-popover text-popover-foreground absolute bottom-full left-0 z-20 mb-3 max-h-[70vh] w-[26rem] max-w-[calc(100vw-3rem)] overflow-y-auto rounded-lg border p-3 text-xs shadow-lg'
+                                    : 'mt-2 border-t pt-2 text-xs'
                             "
                         >
-                            @if (est.artist_fee_low != null) {
-                                <li class="flex justify-between gap-2 font-medium">
-                                    <span class="truncate">Artist's fee (our artists' range)</span>
-                                    <span class="tabular-nums"
-                                        >{{ inr(est.artist_fee_low) }} – {{ inr(est.artist_fee_high ?? est.artist_fee_low) }}</span
-                                    >
-                                </li>
+                            <div class="text-muted-foreground mb-1 font-medium">How one piece is priced · before GST</div>
+                            <ul class="divide-y">
+                                @if (est.artist_fee_low != null) {
+                                    <li class="py-1.5">
+                                        <div class="flex justify-between gap-3 font-medium">
+                                            <span>Artist's fee</span>
+                                            <span class="tabular-nums"
+                                                >{{ money(est.artist_fee_low) }} – {{ money(est.artist_fee_high ?? est.artist_fee_low) }}</span
+                                            >
+                                        </div>
+                                        <div class="text-muted-foreground">
+                                            Lowest to highest of our artists; we confirm your artist in the quotation.
+                                        </div>
+                                    </li>
+                                }
+                                @for (item of est.items; track item.label) {
+                                    <li class="py-1.5">
+                                        <div class="flex justify-between gap-3 font-medium">
+                                            <span>{{ item.label }}</span><span class="tabular-nums">{{ money(item.amount) }}</span>
+                                        </div>
+                                        @for (part of item.parts ?? []; track $index) {
+                                            <div class="text-muted-foreground tabular-nums">{{ sum(part) }} = {{ money(part.amount) }}</div>
+                                            @if (part.note) {
+                                                <div class="text-muted-foreground/80 italic">{{ part.note }}</div>
+                                            }
+                                        }
+                                    </li>
+                                }
+                            </ul>
+
+                            <div class="mt-1 space-y-1 border-t pt-1.5">
+                                @if (est.artist_fee_low != null) {
+                                    @let addedLow = (est.subtotal ?? 0) + est.artist_fee_low;
+                                    @let addedHigh = (est.subtotal ?? 0) + (est.artist_fee_high ?? est.artist_fee_low);
+                                    @if (addedLow !== est.unit_low || addedHigh !== est.unit_high) {
+                                        <div class="flex justify-between gap-3">
+                                            <span>Rows added up</span>
+                                            <span class="tabular-nums">{{ money(addedLow) }} – {{ money(addedHigh) }}</span>
+                                        </div>
+                                        <div class="text-muted-foreground flex justify-between gap-3">
+                                            <span>{{
+                                                est.quantity_discount_percent || est.rush_fee_percent
+                                                    ? 'With the ' +
+                                                      (est.quantity_discount_percent ? est.quantity_discount_percent + '% quantity discount' : '') +
+                                                      (est.quantity_discount_percent && est.rush_fee_percent ? ' and ' : '') +
+                                                      (est.rush_fee_percent ? est.rush_fee_percent + '% rush fee' : '') +
+                                                      ', rounded to the rupee'
+                                                    : 'Rounded to the rupee'
+                                            }}</span>
+                                        </div>
+                                    }
+                                    <div class="flex justify-between gap-3 font-semibold">
+                                        <span>Total per piece</span>
+                                        <span class="tabular-nums">{{ money(est.unit_low ?? 0) }} – {{ money(est.unit_high ?? 0) }}</span>
+                                    </div>
+                                } @else {
+                                    <div class="flex justify-between gap-3" [class.font-semibold]="!est.adjustments?.length">
+                                        <span>{{ est.adjustments?.length ? 'Rows added up' : 'Total per piece' }}</span>
+                                        <span class="tabular-nums">{{ money(est.subtotal ?? 0) }}</span>
+                                    </div>
+                                    @for (a of est.adjustments ?? []; track a.label) {
+                                        <div class="text-muted-foreground flex justify-between gap-3">
+                                            <span>{{ a.label }}</span><span class="tabular-nums"
+                                                >{{ a.amount < 0 ? '−' : '+' }}{{ money(abs(a.amount)) }}</span
+                                            >
+                                        </div>
+                                    }
+                                    @if (est.adjustments?.length) {
+                                        <div class="flex justify-between gap-3 font-semibold">
+                                            <span>Total per piece</span><span class="tabular-nums">{{ money(est.unit_price ?? 0) }}</span>
+                                        </div>
+                                    }
+                                }
+                                @if (qty() > 1 && !est.is_range) {
+                                    <div class="flex justify-between gap-3">
+                                        <span>{{ qty() }} pieces × {{ money(est.unit_price ?? 0) }}</span
+                                        ><span class="tabular-nums">{{ money(est.line_total ?? 0) }}</span>
+                                    </div>
+                                }
+                            </div>
+
+                            @if (est.is_range) {
+                                <p class="bg-muted mt-2 rounded-md p-2 leading-snug">
+                                    @if (est.range_percent) {
+                                        Your estimate {{ range(est.unit_low, est.unit_high) }} is {{ money(est.unit_price ?? 0) }} ±
+                                        {{ est.range_percent }}%, to allow for final details. The exact price is in your quotation.
+                                    } @else {
+                                        Your estimate {{ range(est.unit_low, est.unit_high) }} uses our lowest and highest artist's fee. The exact
+                                        price is in your quotation.
+                                    }
+                                </p>
                             }
-                            @for (item of est.items; track item.label) {
-                                <li class="flex justify-between gap-2">
-                                    <span class="text-muted-foreground truncate">{{ item.label }}</span>
-                                    <span class="tabular-nums">{{ inr(item.amount) }}</span>
-                                </li>
-                            }
-                            @if (est.rush_fee_percent) {
-                                <li class="flex justify-between gap-2 text-amber-700 dark:text-amber-400">
-                                    <span>Rush fee (tight deadline)</span>
-                                    <span>+{{ est.rush_fee_percent }}%</span>
-                                </li>
-                            }
-                            <li class="text-muted-foreground pt-1">
-                                Per piece, before GST{{ est.is_range ? '; the range allows for final details' : '' }}.
-                            </li>
-                        </ul>
+                        </div>
                     }
                     @if (pendingText(est); as pending) {
                         <p [class]="'text-muted-foreground mt-2 text-xs' + (inline() ? ' hidden sm:block' : '')">Not included yet: {{ pending }}.</p>
@@ -240,6 +310,21 @@ export class PriceEstimateBox {
     protected readonly Info = Info;
     protected readonly inr = formatInr;
     protected readonly range = formatInrRange;
+    protected readonly abs = Math.abs;
+    /** Exact money: whole rupees, or to the paisa when there are paise, so every sum adds up as read. */
+    protected money = (paise: number) => formatInr(paise, paise % 100 !== 0);
+
+    /** "0.35 m² × ₹1,280 per m²", "2.834 m of moulding × ₹608 per m", "1 piece × ₹130", "₹9,000 listed price × 1" */
+    protected sum(p: EstimatePart): string {
+        const n = (x: number) => Number(x.toFixed(4)).toLocaleString('en-IN', { maximumFractionDigits: 4 });
+        const per: Record<string, string> = { 'm²': ' per m²', m: ' per m', ml: ' per ml' };
+        const unit = p.unit === 'piece' ? (p.qty === 1 ? 'piece' : 'pieces') : p.unit;
+        const lhs =
+            p.unit === '×'
+                ? `${this.money(p.rate)} listed price × ${n(p.qty)}`
+                : `${n(p.qty)} ${unit}${p.what ? ' ' + p.what : ''} × ${this.money(p.rate)}${per[p.unit] ?? ''}`;
+        return lhs + (p.factor ? ` × ${n(p.factor)}${p.factor_label ? ' (' + p.factor_label + ')' : ''}` : '');
+    }
 
     /** Our team picks the artist for a new creation; the estimate already spans our artists' fees. */
     private static readonly ARTIST = 'Choose an artist';

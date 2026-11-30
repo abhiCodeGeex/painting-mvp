@@ -34,7 +34,7 @@ class StockItem extends Model
         Substrate::class => 'Substrate',
         Paint::class => 'Paint & ink',
         BackingBoard::class => 'Backing board',
-        ReadyPiece::class => 'Ready-made piece',
+        ReadyPiece::class => 'Product',
     ];
 
     protected $guarded = ['id'];

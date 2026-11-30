@@ -277,7 +277,25 @@ export interface LineEstimate {
     line_high?: number;
     quantity_discount_percent?: number;
     rush_fee_percent?: number;
-    items?: { label: string; amount: number }[];
+    /** Each row with the sums it is made of (quantity × rate = amount, at selling rates). */
+    items?: { label: string; amount: number; parts?: EstimatePart[] }[];
+    /** The rows added up, per piece; then adjustments give the price per piece. */
+    subtotal?: number;
+    adjustments?: { label: string; amount: number }[];
+    /** The range is ± this % around the price (null when it comes from our artists' fees). */
+    range_percent?: number | null;
+}
+
+export interface EstimatePart {
+    qty: number;
+    /** 'm²', 'm', 'ml', 'piece', '×' (a listed price × a factor), … */
+    unit: string;
+    what: string | null;
+    rate: number;
+    factor: number | null;
+    factor_label: string | null;
+    note: string | null;
+    amount: number;
 }
 
 export interface EnquiryEstimate {

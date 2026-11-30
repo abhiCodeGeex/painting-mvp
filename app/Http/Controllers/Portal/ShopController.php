@@ -20,7 +20,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "Ready to ship": finished pieces in stock, bought straight away (no quotation to wait for).
+ * "Products": finished pieces in stock, bought straight away (no quotation to wait for).
  */
 class ShopController extends Controller
 {

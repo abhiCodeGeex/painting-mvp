@@ -51,7 +51,16 @@ class CustomerEstimate
             'line_high' => $isRange ? $r['estimate']['line_high'] : $r['line_total'],
             'quantity_discount_percent' => $r['quantity_discount_percent'],
             'rush_fee_percent' => $r['rush_fee_percent'],
-            'items' => array_map(fn ($c) => ['label' => $c['label'], 'amount' => $c['sell']], $r['components']),
+            // Each row with its sums at selling rates (quantity × rate = amount), never our costs.
+            'items' => array_map(fn ($c) => ['label' => $c['label'], 'amount' => $c['sell'], 'parts' => array_map(
+                fn ($p) => array_intersect_key($p, array_flip(['qty', 'unit', 'what', 'rate', 'factor', 'factor_label', 'note', 'amount'])),
+                $c['sell_parts'] ?? [],
+            )], $r['components']),
+            // Rows add up to this; then quantity discount, rush fee and rounding give the price per piece.
+            'subtotal' => $r['unit_sell'],
+            'adjustments' => array_map(fn ($a) => ['label' => $a['label'], 'amount' => $a['amount']], $r['adjustments']),
+            // How the range is made: ± this % around the price (null when it comes from the artists' fees).
+            'range_percent' => $isRange && $r['artist_fee_range'] === null ? (float) $this->rules->estimate_range_percent : null,
             // A new creation before we choose the artist: their fee is a range across our artists.
             'artist_fee_low' => $r['artist_fee_range'][0] ?? null,
             'artist_fee_high' => $r['artist_fee_range'][1] ?? null,

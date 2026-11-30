@@ -156,7 +156,7 @@ class ReadyPieceSale
     {
         return [
             'components' => [[
-                'key' => 'ready_piece', 'label' => 'Ready-made piece '.$piece->code, 'measure' => $piece->summary(),
+                'key' => 'ready_piece', 'label' => 'Product '.$piece->code, 'measure' => $piece->summary(),
                 'rate' => 'Cost to make '.Money::format($piece->cost), 'marked_up' => false, 'cost' => $piece->cost, 'sell' => 0,
                 'parts' => [PricingEngine::part(1, 'piece', $piece->cost, 'cost to make')],
             ]],

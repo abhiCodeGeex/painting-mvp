@@ -10,7 +10,7 @@ import { Icon } from '@/ui/icon';
 import { UI } from '@/ui/primitives';
 import { InputError } from '@/ui/text';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { LoaderCircle, ShoppingBag, Truck } from 'lucide';
+import { LoaderCircle, ShoppingBag } from 'lucide';
 
 interface Piece {
     id: number;
@@ -64,41 +64,90 @@ function xsrfToken(): string {
             <inertia-head [title]="props().painting.title" />
             <div class="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
                 <div>
-                    <a [link]="r('portal.shop.index')" class="text-muted-foreground text-sm hover:underline">← Ready to ship</a>
+                    <a [link]="r('portal.shop.index')" class="text-muted-foreground text-sm hover:underline">← Products</a>
                     <h1 class="mt-1 text-2xl font-semibold tracking-tight">{{ props().painting.title }}</h1>
                     @if (props().painting.artist) {
                         <p class="text-muted-foreground text-sm">{{ props().painting.artist }}</p>
                     }
                 </div>
 
-                @if (sizes().length > 1) {
-                    <div class="flex flex-wrap items-center gap-2" data-test="sizes">
-                        <span class="text-muted-foreground text-sm">Size</span>
-                        <button ui-button size="sm" type="button" [variant]="size() === null ? 'default' : 'outline'" (click)="size.set(null)">
-                            All
-                        </button>
-                        @for (s of sizes(); track s) {
-                            <button ui-button size="sm" type="button" [variant]="size() === s ? 'default' : 'outline'" (click)="size.set(s)">
-                                {{ s }}
-                            </button>
-                        }
-                    </div>
-                }
-
-                <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-test="pieces">
-                    @for (p of shown(); track p.id) {
-                        <li class="flex flex-col overflow-hidden rounded-xl border">
-                            <div class="bg-muted aspect-[4/3]">
-                                @if (p.photos[0]) {
-                                    <img [src]="p.photos[0]" [alt]="props().painting.title" class="size-full object-contain" />
+                <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]">
+                    <!-- One preview: the chosen piece's photos -->
+                    <div class="space-y-3 self-start lg:sticky lg:top-4">
+                        <div class="bg-muted aspect-[4/3] overflow-hidden rounded-xl border" data-test="preview">
+                            @if (photo(); as src) {
+                                <img [src]="src" [alt]="props().painting.title" class="size-full object-contain" />
+                            }
+                        </div>
+                        @if (selected().photos.length > 1) {
+                            <div class="flex gap-2 overflow-x-auto">
+                                @for (src of selected().photos; track src; let i = $index) {
+                                    <button
+                                        type="button"
+                                        class="bg-muted size-16 shrink-0 overflow-hidden rounded-md border-2"
+                                        [class.border-primary]="i === photoIndex()"
+                                        [class.border-transparent]="i !== photoIndex()"
+                                        (click)="photoIndex.set(i)"
+                                    >
+                                        <img [src]="src" alt="" class="size-full object-cover" />
+                                    </button>
                                 }
                             </div>
-                            <div class="flex flex-1 flex-col gap-2 p-4">
-                                <div class="flex items-baseline justify-between gap-2">
-                                    <span class="font-semibold">{{ p.size }}</span>
-                                    <span class="text-lg font-semibold tabular-nums">{{ rupees(p.price) }}</span>
-                                </div>
-                                <dl class="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+                        }
+                    </div>
+
+                    <div class="space-y-5">
+                        <section>
+                            <h2 class="mb-2 text-sm font-medium">Size <span class="text-muted-foreground font-normal">(frame included)</span></h2>
+                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2" data-test="sizes">
+                                @for (s of sizeOptions(); track s.size) {
+                                    <button
+                                        type="button"
+                                        class="hover:border-foreground/40 rounded-lg border px-3 py-2 text-left transition-colors"
+                                        [class.border-primary]="s.size === size()"
+                                        [class.ring-1]="s.size === size()"
+                                        [class.ring-primary]="s.size === size()"
+                                        (click)="chooseSize(s.size)"
+                                    >
+                                        <span class="block text-sm font-medium">{{ s.size }}</span>
+                                        <span class="text-muted-foreground block text-xs tabular-nums">
+                                            {{ s.count > 1 ? 'from ' : '' }}{{ rupees(s.from) }}
+                                        </span>
+                                    </button>
+                                }
+                            </div>
+                        </section>
+
+                        <section>
+                            <h2 class="mb-2 text-sm font-medium">Finish</h2>
+                            <div class="divide-y rounded-lg border" role="radiogroup" data-test="pieces">
+                                @for (p of shown(); track p.id) {
+                                    <label
+                                        class="hover:bg-muted/50 flex cursor-pointer items-center gap-3 px-3 py-2.5"
+                                        [class.bg-muted]="p.id === selected().id"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="piece"
+                                            class="accent-primary"
+                                            [checked]="p.id === selected().id"
+                                            (change)="choose(p)"
+                                        />
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block text-sm font-medium">{{ p.frame ? p.frame + ' frame' : 'No frame' }}</span>
+                                            <span class="text-muted-foreground block truncate text-xs">{{ finishLine(p) }}</span>
+                                        </span>
+                                        <span class="text-sm font-semibold tabular-nums">{{ rupees(p.price) }}</span>
+                                    </label>
+                                }
+                            </div>
+                        </section>
+
+                        @if (selected(); as p) {
+                            <section class="space-y-3 rounded-xl border p-4" data-test="chosen">
+                                <dl class="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                                    <dt>Size</dt>
+                                    <dd class="text-foreground">{{ p.size }}</dd>
                                     @if (p.medium) {
                                         <dt>Medium</dt>
                                         <dd class="text-foreground">{{ p.medium }}</dd>
@@ -118,19 +167,27 @@ function xsrfToken(): string {
                                         <dd class="text-foreground">{{ p.glazing }}</dd>
                                     }
                                 </dl>
-                                <div class="mt-auto flex items-center justify-between gap-2 pt-2">
-                                    <span class="text-xs" [class.text-amber-700]="p.available <= 2">
-                                        <svg [icon]="Truck" class="inline size-3.5" /> {{ p.available }}
-                                        {{ p.available === 1 ? 'left' : 'in stock' }} · price before GST
-                                    </span>
-                                    <button ui-button size="sm" type="button" (click)="start(p)" [attr.data-test]="'buy-' + p.id">
+                                @if (p.description) {
+                                    <p class="text-muted-foreground text-sm">{{ p.description }}</p>
+                                }
+                                <div class="flex items-end justify-between gap-3 border-t pt-3">
+                                    <div>
+                                        <div class="text-2xl font-semibold tabular-nums">{{ rupees(p.price) }}</div>
+                                        <div class="text-muted-foreground text-xs">
+                                            before GST ·
+                                            <span [class.text-amber-700]="p.available <= 2"
+                                                >{{ p.available }} {{ p.available === 1 ? 'left' : 'in stock' }}</span
+                                            >
+                                        </div>
+                                    </div>
+                                    <button ui-button type="button" (click)="start(p)" [attr.data-test]="'buy-' + p.id">
                                         <svg [icon]="ShoppingBag" class="size-4" /> Buy now
                                     </button>
                                 </div>
-                            </div>
-                        </li>
-                    }
-                </ul>
+                            </section>
+                        }
+                    </div>
+                </div>
             </div>
 
             <ui-dialog [open]="!!buying()" (openChange)="!$event && buying.set(null)" contentClass="sm:max-w-md">
@@ -259,7 +316,6 @@ export default class ShopShow {
     protected props = pageProps<Props>();
     private router = inject(InertiaRouter);
     protected readonly ShoppingBag = ShoppingBag;
-    protected readonly Truck = Truck;
     protected readonly LoaderCircle = LoaderCircle;
     protected readonly h = DIALOG_HEADER;
     protected readonly t = DIALOG_TITLE;
@@ -269,11 +325,43 @@ export default class ShopShow {
     /** Whole-rupee prices without ".00". */
     protected rupees = (paise: number) => formatInr(paise, paise % 100 !== 0);
 
-    protected size = signal<string | null>(null);
-    protected sizes = computed(() => [...new Set(this.props().pieces.map((p) => p.size))]);
-    protected shown = computed(() => this.props().pieces.filter((p) => !this.size() || p.size === this.size()));
+    /** Each size once, with its lowest price and how many finishes it comes in. */
+    protected sizeOptions = computed(() => {
+        const out: { size: string; from: number; count: number }[] = [];
+        for (const p of this.props().pieces) {
+            const s = out.find((o) => o.size === p.size);
+            if (s) {
+                s.from = Math.min(s.from, p.price);
+                s.count++;
+            } else out.push({ size: p.size, from: p.price, count: 1 });
+        }
+        return out;
+    });
+    protected size = signal<string>(this.props().pieces[0]?.size ?? '');
+    protected shown = computed(() => this.props().pieces.filter((p) => p.size === this.size()));
+    private chosenId = signal<number | null>(null);
+    /** The chosen finish in the chosen size (the cheapest until the customer picks one). */
+    protected selected = computed(() => this.shown().find((p) => p.id === this.chosenId()) ?? this.shown()[0]);
+    protected photoIndex = signal(0);
+    protected photo = computed(() => this.selected()?.photos[this.photoIndex()] ?? this.selected()?.photos[0] ?? this.props().painting.image);
+
+    chooseSize(size: string): void {
+        this.size.set(size);
+        this.chosenId.set(null);
+        this.photoIndex.set(0);
+    }
+
+    choose(p: Piece): void {
+        this.chosenId.set(p.id);
+        this.photoIndex.set(0);
+    }
+
+    /** "Oil on canvas · Stretched canvas 38 mm · Ivory mat · Float glass 2 mm" */
+    finishLine(p: Piece): string {
+        return [p.medium, p.surface, p.mat ? p.mat + ' mat' : null, p.glazing].filter(Boolean).join(' · ');
+    }
     protected breadcrumbs = computed(() => [
-        { title: 'Ready to ship', href: route('portal.shop.index') },
+        { title: 'Products', href: route('portal.shop.index') },
         { title: this.props().painting.title, href: route('portal.shop.show', this.props().painting.id) },
     ]);
 

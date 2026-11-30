@@ -61,7 +61,7 @@ beforeEach(function () {
     $this->actingAs($this->customer->user);
 });
 
-test('customers see pieces in stock under Ready to ship, with price, details and how many are left', function () {
+test('customers see pieces in stock under Products, with price, details and how many are left', function () {
     $this->get(route('portal.shop.index'))->assertOk()
         ->assertInertia(fn ($p) => $p->component('shop/index')->where('paintings.0.title', 'Terracotta Rhythm')
             ->where('paintings.0.from_price', 1_850_000)->where('paintings.0.options', 1));

@@ -880,7 +880,12 @@ export class LineEditor {
     protected mediums = computed(() => {
         const a = this.artwork();
         const catalog = this.d().source_type === 'catalog';
-        return this.options().mediums.filter((m) => !(catalog && a?.medium_ids.length) || a!.medium_ids.includes(m.id));
+        // A new creation lists only the mediums of its style: hand-painted ones, or machine-printed ones.
+        const style = this.d().source_type === 'custom_creation' ? this.d().brief.style : null;
+        const method = style === 'Hand painting' ? 'hand_painted' : style === 'Machine print' ? 'machine' : null;
+        return this.options().mediums.filter(
+            (m) => (!(catalog && a?.medium_ids.length) || a!.medium_ids.includes(m.id)) && (!method || m.method === method),
+        );
     });
     private medium = computed(() => this.options().mediums.find((m) => m.id === this.d().medium_id) ?? null);
     protected substrates = computed(() => {
@@ -1179,6 +1184,27 @@ export class LineEditor {
             });
         });
 
+        // Each choice only offers what suits the ones before it. When the customer changes an earlier choice, a later
+        // one that no longer suits is replaced (surface) or cleared (mat, glass, hanging), rather than left as a warning.
+        // A saved line opens exactly as it was saved.
+        let lastChoice: string | undefined = undefined;
+        effect(() => {
+            const open = this.open();
+            const d = this.d();
+            const key = [d.source_type, d.artwork_id, d.brief.style, d.medium_id, d.substrate_id].join('|');
+            if (!open) {
+                lastChoice = undefined;
+                return;
+            }
+            untracked(() => {
+                const first = lastChoice === undefined;
+                if (key === lastChoice) return;
+                lastChoice = key;
+                if (first && this.line()) return;
+                this.dropUnsuited();
+            });
+        });
+
         // A surface that must be framed, with no frame chosen: start on "Advise me" (we suggest a frame) instead
         // of the save stopping later. Undone if the customer moves to a surface that needs no frame. A saved
         // line opens exactly as it was saved.
@@ -1312,6 +1338,24 @@ export class LineEditor {
     setBrief<K extends keyof LineForm['brief']>(key: K, value: LineForm['brief'][K]): void {
         this.form.update((d) => ({ ...d, brief: { ...d.brief, [key]: value } }));
         if (key === 'style') this.matchMediumToStyle(String(value ?? ''));
+    }
+
+    /** Replaces or clears choices that no longer suit the ones before them (see the constructor). */
+    private dropUnsuited(): void {
+        const d = this.d();
+        if (d.medium_id && !this.mediums().some((m) => m.id === d.medium_id)) {
+            // This artwork or style doesn't come in that medium: take the first that does.
+            this.form.set('medium_id', this.mediums()[0]?.id ?? null);
+            return; // runs again for the new medium
+        }
+        if (d.substrate_id && !this.substrates().some((s) => s.id === d.substrate_id)) {
+            this.form.set('substrate_id', this.substrates()[0]?.id ?? null);
+            return; // runs again for the new surface
+        }
+        const finishings = d.finishing_ids.filter((id) => this.finishings().some((f) => f.id === id));
+        if (finishings.length !== d.finishing_ids.length) this.form.set('finishing_ids', finishings);
+        if (d.mat_id && !this.matsAllowed()) this.form.set('mat_id', null);
+        if (d.glazing_id && !this.glazings().some((g) => g.id === d.glazing_id)) this.form.set('glazing_id', null);
     }
 
     /** How a new creation is made: painted by our artist, or printed by machine. */
