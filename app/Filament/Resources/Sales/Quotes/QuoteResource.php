@@ -11,6 +11,7 @@ use App\Filament\Resources\Sales\Quotes\Pages\EditQuote;
 use App\Filament\Resources\Sales\Quotes\Pages\ListQuotes;
 use App\Filament\Support\MoneyInput;
 use App\Models\Artist;
+use App\Models\BackingBoard;
 use App\Models\EnquiryLine;
 use App\Models\Quote;
 use App\Providers\Filament\AdminPanelProvider;
@@ -126,6 +127,15 @@ class QuoteResource extends Resource
                                     ->live()
                                     ->afterStateUpdated(fn (Get $get, Set $set) => self::reprice($get, $set))
                                     ->helperText('Their fee per m² sets the artwork cost.')
+                                    ->columnSpanFull(),
+                                Select::make('backing')
+                                    ->label('Backing board')
+                                    ->placeholder(fn (Get $get) => self::automaticBacking($get('enquiry_line_id')))
+                                    ->options(fn (Get $get) => self::backingOptions($get('backing')))
+                                    ->visible(fn (Get $get) => (bool) $get('enquiry_line_id'))
+                                    ->live()
+                                    ->afterStateUpdated(fn (Get $get, Set $set) => self::reprice($get, $set))
+                                    ->helperText('The board behind the picture, cut to the frame’s inside size. The cost follows your choice.')
                                     ->columnSpanFull(),
 
                                 // One row: cost + labour + margin = price.
@@ -423,7 +433,7 @@ class QuoteResource extends Resource
         // Saved before each sum was recorded: work it out again to show the sums, but only if it comes to the
         // very same cost (a saved quote never shows different money).
         if ($savedOk) {
-            $fresh = self::freshBreakdown((int) $get('enquiry_line_id'), $get('artist_id') ? (int) $get('artist_id') : null);
+            $fresh = self::freshBreakdown((int) $get('enquiry_line_id'), $get('artist_id') ? (int) $get('artist_id') : null, $get('backing'));
 
             if ($fresh && QuoteBuilder::costOf($fresh) === QuoteBuilder::costOf($saved)) {
                 return $fresh;
@@ -436,7 +446,7 @@ class QuoteResource extends Resource
 
         $lineId = $get('enquiry_line_id');
 
-        return $lineId ? self::freshBreakdown((int) $lineId, $get('artist_id') ? (int) $get('artist_id') : null) : null;
+        return $lineId ? self::freshBreakdown((int) $lineId, $get('artist_id') ? (int) $get('artist_id') : null, $get('backing')) : null;
     }
 
     /**
@@ -444,12 +454,13 @@ class QuoteResource extends Resource
      *
      * @return array<string, mixed>|null
      */
-    private static function freshBreakdown(int $lineId, ?int $artist): ?array
+    private static function freshBreakdown(int $lineId, ?int $artist, ?string $backing = null): ?array
     {
-        $key = $lineId.':'.$artist;
+        $backing = $backing === '' ? null : $backing;
+        $key = $lineId.':'.$artist.':'.$backing;
         if (! array_key_exists($key, self::$breakdownCache)) {
             $line = EnquiryLine::with('enquiry')->find($lineId);
-            self::$breakdownCache[$key] = $line ? app(QuoteBuilder::class)->linePrice($line, $line->enquiry, $artist)['breakdown'] : null;
+            self::$breakdownCache[$key] = $line ? app(QuoteBuilder::class)->linePrice($line, $line->enquiry, $artist, backing: $backing)['breakdown'] : null;
         }
 
         return self::$breakdownCache[$key];
@@ -471,9 +482,31 @@ class QuoteResource extends Resource
         if (! $line) {
             return;
         }
-        $price = app(QuoteBuilder::class)->linePrice($line, $line->enquiry, $get('artist_id') ? (int) $get('artist_id') : null);
+        $price = app(QuoteBuilder::class)->linePrice($line, $line->enquiry, $get('artist_id') ? (int) $get('artist_id') : null,
+            backing: $get('backing') ?: null);
         $set('unit_cost', Money::toRupees($price['unit_cost']));
         $set('breakdown', $price['breakdown']);
+    }
+
+    /** "Automatic — MDF 3 mm (by surface)" or "Automatic — none (not framed)": what an empty choice gives. */
+    private static function automaticBacking(mixed $enquiryLineId): string
+    {
+        $board = $enquiryLineId ? EnquiryLine::with('substrate')->find($enquiryLineId)?->backingBoard() : null;
+
+        return $board ? "Automatic — {$board->name} (by surface)" : 'Automatic — none for this piece';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function backingOptions(?string $current): array
+    {
+        $boards = BackingBoard::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($current && ctype_digit($current), fn ($q) => $q->orWhere('id', (int) $current)))
+            ->orderBy('sort_order')->orderBy('name')->get()
+            ->mapWithKeys(fn (BackingBoard $b) => [(string) $b->id => $b->name.' · '.Money::format($b->cost_per_m2).' per m²'])->all();
+
+        return ['none' => 'No backing board'] + $boards;
     }
 
     public static function getPages(): array

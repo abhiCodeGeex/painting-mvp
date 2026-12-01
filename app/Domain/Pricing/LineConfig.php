@@ -32,6 +32,8 @@ final readonly class LineConfig
         public array $finishingIds = [],
         public ?string $ownService = null,
         public ?int $artistId = null,
+        /** The backing board chosen on the quote: null = automatic, 'none', or a board id. */
+        public ?string $backing = null,
     ) {}
 
     /**
@@ -60,11 +62,12 @@ final readonly class LineConfig
             finishingIds: array_values(array_map('intval', (array) ($d['finishing_ids'] ?? []))),
             ownService: $d['own']['service'] ?? $d['own_service'] ?? null,
             artistId: $int('artist_id'),
+            backing: isset($d['backing']) && $d['backing'] !== '' ? (string) $d['backing'] : null,
         );
     }
 
-    /** $artistId: the artist chosen on the quote for a new creation. */
-    public static function fromLine(EnquiryLine $line, ?int $artistId = null): self
+    /** $artistId: the artist chosen on the quote for a new creation; $backing: the board chosen on the quote. */
+    public static function fromLine(EnquiryLine $line, ?int $artistId = null, ?string $backing = null): self
     {
         $line->loadMissing('finishings');
 
@@ -87,6 +90,7 @@ final readonly class LineConfig
             finishingIds: $line->finishings->pluck('id')->all(),
             ownService: $line->own_artwork['service'] ?? null,
             artistId: $artistId,
+            backing: $backing,
         );
     }
 }

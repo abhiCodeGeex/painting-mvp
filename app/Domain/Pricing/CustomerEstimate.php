@@ -52,7 +52,7 @@ class CustomerEstimate
             'quantity_discount_percent' => $r['quantity_discount_percent'],
             'rush_fee_percent' => $r['rush_fee_percent'],
             // Each row with its sums at selling rates (quantity × rate = amount), never our costs.
-            'items' => array_map(fn ($c) => ['label' => $c['label'], 'amount' => $c['sell'], 'parts' => array_map(
+            'items' => array_map(fn ($c) => ['label' => $c['key'] === 'backing' ? 'Backing board (estimate)' : $c['label'], 'amount' => $c['sell'], 'parts' => array_map(
                 fn ($p) => array_intersect_key($p, array_flip(['qty', 'unit', 'what', 'rate', 'factor', 'factor_label', 'note', 'amount'])),
                 $c['sell_parts'] ?? [],
             )], $r['components']),

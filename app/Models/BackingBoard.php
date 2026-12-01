@@ -38,6 +38,18 @@ class BackingBoard extends Model
      * The board a framed piece gets: none without a frame (or frame advice); the default board for the
      * customer's own artwork framed as it is; otherwise the surface's own board, if it needs one.
      */
+    /**
+     * The board a piece gets on the quote: staff's choice ('none' or a board id), else automatic (see for()).
+     */
+    public static function chosen(?string $choice, ?Substrate $substrate, bool $framed, bool $frameOnly): ?self
+    {
+        return match (true) {
+            $choice === 'none' => null,
+            $choice !== null && ctype_digit($choice) => self::withTrashed()->find((int) $choice),
+            default => self::for($substrate, $framed, $frameOnly),
+        };
+    }
+
     public static function for(?Substrate $substrate, bool $framed, bool $frameOnly): ?self
     {
         if (! $framed) {

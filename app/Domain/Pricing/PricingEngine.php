@@ -192,8 +192,8 @@ class PricingEngine
                 $total($matParts), 0, $matParts);
         }
 
-        // The board behind the picture (we choose it, by surface), cut to the frame's inside size.
-        if ($backing = BackingBoard::for($substrate, $framed, $framingOnly)) {
+        // The board behind the picture, cut to the frame's inside size: automatic by surface, or staff's choice on the quote.
+        if ($backing = BackingBoard::chosen($c->backing, $substrate, $framed, $framingOnly)) {
             $materials[] = ['type' => 'backing', 'id' => $backing->id, 'w' => $dims['rebate_w'], 'h' => $dims['rebate_h']];
             $boardArea = $dims['rebate_w'] * $dims['rebate_h'] / 1_000_000;
             $boardParts = [$part($boardArea, 'm²', $backing->cost_per_m2, null, 'inside the frame, '.$this->size($dims['rebate_w'], $dims['rebate_h']))];

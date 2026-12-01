@@ -96,9 +96,9 @@ class QuoteBuilder
      *
      * @return array<string, mixed>
      */
-    public function linePrice(EnquiryLine $line, Enquiry $enquiry, ?int $artistId = null, int $labourAmount = 0, ?int $marginAmount = null): array
+    public function linePrice(EnquiryLine $line, Enquiry $enquiry, ?int $artistId = null, int $labourAmount = 0, ?int $marginAmount = null, ?string $backing = null): array
     {
-        $r = $this->engine->price(LineConfig::fromLine($line, $artistId), $enquiry->required_by);
+        $r = $this->engine->price(LineConfig::fromLine($line, $artistId, $backing), $enquiry->required_by);
         $cost = self::costOf($r);
         $labour = max(0, $labourAmount);
         $margin = $marginAmount === null ? null : max(0, $marginAmount);
@@ -110,6 +110,7 @@ class QuoteBuilder
             'calculated_unit_price' => $price,
             'unit_price' => $price,
             'artist_id' => $artistId,
+            'backing' => $backing,
             'labour_amount' => $labour,
             'margin_amount' => $margin,
             'breakdown' => $r,
@@ -394,7 +395,6 @@ class QuoteBuilder
             $line->frame ? 'Frame: '.$line->frameLayersLabel() : ($line->frame_advice_requested ? 'Frame: to be advised' : 'No frame'),
             $line->mat ? "Mat: {$line->mat->name}" : null,
             $line->glazing?->name,
-            ($board = $line->backingBoard()) ? "Backing: {$board->name}" : null,
         ];
 
         return collect($parts)->filter()->implode(' · ');

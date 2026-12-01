@@ -139,7 +139,7 @@ class OrderStock
         }
 
         // Quotes made before materials were recorded: work them out again from the enquiry line.
-        return app(QuoteBuilder::class)->linePrice($line->enquiryLine, $line->enquiryLine->enquiry, $line->artist_id)['breakdown']['materials'] ?? [];
+        return app(QuoteBuilder::class)->linePrice($line->enquiryLine, $line->enquiryLine->enquiry, $line->artist_id, backing: $line->backing)['breakdown']['materials'] ?? [];
     }
 
     /** Whole sheets for $qty pieces of w × h mm: pieces per sheet from the item's sheet size, else 1 each. */

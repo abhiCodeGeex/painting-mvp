@@ -991,7 +991,8 @@ export class LineEditor {
         const board = frameOnly
             ? this.options().default_backing_board
             : this.options().substrates.find((s) => s.id === d.substrate_id)?.backing_board;
-        return board ? 'Backing: ' + board : '';
+        // We choose the board in the quotation; the estimate includes a typical one.
+        return board ? 'Backing board: estimated, chosen by us in the quotation' : '';
     });
     /** The server's messages, each once: shown in the footer so no error is ever hidden. */
     protected errorMessages = computed(() => [...new Set(Object.values(this.form.errors() as Record<string, string>).filter(Boolean))]);

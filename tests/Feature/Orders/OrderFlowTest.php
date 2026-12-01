@@ -3,6 +3,8 @@
 use App\Domain\Customers\CustomerAccounts;
 use App\Domain\Orders\OrderService;
 use App\Domain\Orders\OrderStock;
+use App\Domain\Pricing\CustomerEstimate;
+use App\Domain\Pricing\LineConfig;
 use App\Domain\Quotes\QuoteBuilder;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentKind;
@@ -22,6 +24,7 @@ use App\Filament\Resources\Sales\Orders\RelationManagers\PaymentsRelationManager
 use App\Filament\Resources\Sales\Orders\Widgets\OrderMoneyOverview;
 use App\Filament\Resources\Sales\Payments\Pages\ListPayments;
 use App\Filament\Resources\Sales\Quotes\Pages\EditQuote;
+use App\Filament\Resources\Sales\Quotes\QuoteResource;
 use App\Models\Artwork;
 use App\Models\BackingBoard;
 use App\Models\Customer;
@@ -666,15 +669,14 @@ test('a framed paper print gets its backing board: shown on the enquiry and quot
 
     $quote = approvedQuoteFor($this->customer, $this->admin);
     $line = $quote->lines()->firstOrFail();
-    expect($line->spec)->toContain('Backing: Foam board 5 mm')
-        ->and(collect($line->breakdown['components'])->firstWhere('key', 'backing')['label'])->toBe('Backing board: Foam board 5 mm')
+    expect(collect($line->breakdown['components'])->firstWhere('key', 'backing')['label'])->toBe('Backing board: Foam board 5 mm')
         ->and($line->unit_cost)->toBe(QuoteBuilder::costOf($line->breakdown)); // its cost is part of ours
 
     // The customer sees it on their artwork; staff on the enquiry.
     $this->actingAs($this->customer->user)->get(route('portal.enquiries.show', $quote->enquiry_id))
         ->assertInertia(fn ($p) => $p->where('enquiry.lines.0.labels.backing', 'Foam board 5 mm'));
     $this->actingAs($this->admin)->get(EnquiryResource::getUrl('view', ['record' => $quote->enquiry_id]))
-        ->assertOk()->assertSee('Backing board')->assertSee('Foam board 5 mm');
+        ->assertOk()->assertSee('Backing board')->assertSee('Foam board 5 mm (estimate — choose the board on the quote)');
 
     // Ordering takes one sheet (one 1016 × 1524 mm sheet holds this piece); cancelling gives it back.
     $order = app(OrderService::class)->place($quote, $this->customer->user);
@@ -683,4 +685,42 @@ test('a framed paper print gets its backing board: shown on the enquiry and quot
     expect($foam->stockItem->fresh()->quantity)->toBe(10.0);
 
     $this->get(BackingBoardResource::getUrl('index'))->assertOk()->assertSee('MDF 3 mm')->assertSee('Fine-art paper 310 gsm');
+});
+
+test('staff choose the backing board on the quote: the cost and the stock taken follow their choice, or no board at all', function () {
+    $foam = BackingBoard::where('name', 'Foam board 5 mm')->firstOrFail();
+    $mdf = BackingBoard::where('name', 'MDF 3 mm')->firstOrFail();
+    $foam->stockItem->countAs(10);
+    $mdf->stockItem->countAs(10);
+
+    $quote = approvedQuoteFor($this->customer, $this->admin);
+    $line = $quote->lines()->firstOrFail();
+    $enquiryLine = $line->enquiryLine;
+    $automatic = $line->unit_cost;
+
+    // MDF instead of the automatic foam board: re-priced with MDF.
+    $price = app(QuoteBuilder::class)->linePrice($enquiryLine, $enquiryLine->enquiry, backing: (string) $mdf->id);
+    $backing = collect($price['breakdown']['components'])->firstWhere('key', 'backing');
+    expect($backing['label'])->toBe('Backing board: MDF 3 mm')
+        ->and($price['backing'])->toBe((string) $mdf->id)
+        ->and($price['unit_cost'])->toBeLessThan($automatic); // MDF ₹350/m² vs foam ₹500/m²
+    $line->update(['backing' => (string) $mdf->id, 'unit_cost' => $price['unit_cost'], 'breakdown' => $price['breakdown']]);
+
+    // The order takes MDF, not foam board.
+    $order = app(OrderService::class)->place($quote->fresh(), $this->customer->user);
+    expect($mdf->stockItem->fresh()->quantity)->toBe(9.0)
+        ->and($foam->stockItem->fresh()->quantity)->toBe(10.0);
+    app(OrderService::class)->setStatus($order, OrderStatus::Cancelled, $this->admin);
+
+    // No board: no backing row.
+    $none = app(QuoteBuilder::class)->linePrice($enquiryLine, $enquiryLine->enquiry, backing: 'none');
+    expect(collect($none['breakdown']['components'])->firstWhere('key', 'backing'))->toBeNull();
+
+    // The choice is on the quote page; the customer's estimate only says "estimate".
+    $draft = app(QuoteBuilder::class)->newVersion($quote->fresh(), $this->admin);
+    $this->actingAs($this->admin)->get(QuoteResource::getUrl('edit', ['record' => $draft]))
+        ->assertOk()->assertSee('Backing board')->assertSee('Automatic — Foam board 5 mm (by surface)');
+    $this->actingAs($this->customer->user);
+    $estimate = app(CustomerEstimate::class)->forLine(LineConfig::fromLine($enquiryLine));
+    expect(collect($estimate['items'])->pluck('label'))->toContain('Backing board (estimate)')->not->toContain('Backing board: Foam board 5 mm');
 });
